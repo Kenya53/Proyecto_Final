@@ -1,10 +1,13 @@
 // ============================================================
-// Tank City - main.cpp
-// Juego de tanques en OpenGL con mapa tipo tile, enemigos con IA,
-// sistema de items, sombras dinamicas y pantallas retro.
-//
-// Dependencias: GLEW, GLFW3, GLM, GDI+ (Windows)
-// Compilar con: g++ main.cpp -lglew -lglfw -lopengl32 -lgdi32
+// Tank City - main.cpp  (VERSION MODIFICADA)
+// Cambios respecto al original:
+//   1. Los 6 items aparecen todos al matar al PRIMER enemigo.
+//   2. Se elimino el requisito del codigo Konami para spawnear items.
+//      (el codigo Konami sigue funcionando pero solo activa MaxPower).
+//   3. HUD retro en esquina superior izquierda con:
+//      - Contador de enemigos restantes
+//      - Vidas disponibles (iconos de tanque)
+//      - Barras de cuenta regresiva para cada power-up activo
 // ============================================================
 
 #include <iostream>
@@ -38,7 +41,6 @@
 // Declaraciones de funciones
 // ============================================================
 
-// --- Camara ---
 void KeyCallback(GLFWwindow* window, int key, int scancode, int action, int mode);
 void MouseCallback(GLFWwindow* window, double xPos, double yPos);
 void PrintCameraMenu();
@@ -47,7 +49,6 @@ glm::vec3 GetFollowCameraPosition();
 glm::mat4 GetCurrentViewMatrix();
 glm::vec3 GetCurrentCameraPosition();
 
-// --- Movimiento y logica del jugador ---
 void DoMovement();
 void Animation();
 void ShootBullet();
@@ -55,7 +56,6 @@ void UpdateBullet();
 void TriggerPlayerExplosion();
 void ResetGame();
 
-// --- Sistema de enemigos ---
 void InitEnemySystem();
 void UpdateEnemies();
 int  CountActiveEnemies();
@@ -71,7 +71,6 @@ bool CollidesWithAnyEnemy(const glm::vec3& pos, int ignoreIndex);
 bool CollidesWithPlayer(const glm::vec3& pos);
 int  EnemyPoints(int type);
 
-// --- Animacion por keyframes: tanque gris especial ---
 void InitGrayTankKeyFrames();
 void PlayGrayTankKeyFrameAnimation();
 void UpdateGrayTankKeyFrameAnimation();
@@ -82,13 +81,10 @@ void GrayTankInterpolation();
 void GrayTankShootAtEagle();
 glm::vec3 GetEaglePositionFromMap();
 
-// --- Aguila (base) ---
 void TriggerEagleExplosion();
 
-// --- Score popups ---
 void AddScorePopup(const glm::vec3& pos, int points);
 
-// --- Items coleccionables ---
 void InitItems();
 void UpdateItems(float dt);
 void DrawItems(Shader& textureShader,
@@ -99,12 +95,12 @@ void ApplyPalaEffect();
 void RestorePalaEffect();
 void SpawnRandomItemAt(const glm::vec3& pos);
 glm::vec3 GetRandomFreeItemPosition();
+void SpawnAllItemsFirstKill();   // NUEVO: spawnea todos los items al primer kill
 void SpawnKonamiItems();
 void ProcessKonamiCode(int key);
 void ActivateMaxPower();
 void DestroyEnemiesWithGrenade();
 
-// --- Dibujado ---
 void DrawCube(Shader& shader, GLuint VAO, GLint modelLoc,
     const glm::vec3& position, const glm::vec3& scale, const glm::vec3& color);
 void DrawModelAt(Model& model3D, Shader& shader,
@@ -117,7 +113,6 @@ void DrawTexturedModelAtDepth(Model& model3D, Shader& depthShader,
     const glm::vec3& position, const glm::vec3& scale,
     const glm::vec3& rotationDeg);
 
-// --- Mapa principal ---
 void DrawTankCityMap(
     Shader& cubeShader, Shader& modelShader, Shader& textureShader,
     GLuint VAO, GLint cubeModelLoc,
@@ -128,12 +123,11 @@ void DrawTankCityMap(
     Model& generacion1Model, Model& generacion2Model,
     Model& explosion1Model, Model& explosion2Model, Model& explosion3Model,
     Model& explosion4Model, Model& explosion5Model,
-    Model& balaModel,
+    Model& balaModel, Model& banderaModel,
     Model& score100Model, Model& score200Model, Model& score300Model,
     Model& cascoModel, Model& relojModel, Model& palaModel,
     Model& estrellaModel, Model& granadaModel, Model& vidaModel);
 
-// --- Pase de profundidad para sombras ---
 void DrawSceneDepthPass(
     Shader& depthShader, GLuint VAO,
     Model& ladrilloModel, Model& metalModel, Model& adoquinModel,
@@ -141,7 +135,6 @@ void DrawSceneDepthPass(
     Model& tanquePropioModel, Model& tanque2Model,
     Model& tanque3Model, Model& tanque4Model);
 
-// --- Utilidades del mapa ---
 void InitPlayerFromMap();
 glm::vec3 GetTankForward();
 bool IsSolidTile(char tile);
@@ -149,18 +142,18 @@ bool IsBlockedPosition(const glm::vec3& pos);
 char GetTileFromWorld(float worldX, float worldZ);
 float GetLeafAlphaAt(float worldX, float worldZ);
 
-// --- Pantallas de juego ---
 void StartGameFromMenu();
 void DrawStartScreen(Shader& shader, GLuint VAO, GLint modelLoc);
 void DrawFinalScreen(Shader& shader, GLuint VAO, GLint modelLoc, bool win);
 void DrawSecretScreen(Shader& shader, GLuint VAO, GLint modelLoc);
 void ProcessSecretCode(int key);
 
-// --- Texto retro (pixel art con cubos) ---
+// HUD retro
+void DrawHUD(Shader& shader, GLuint VAO, GLint modelLoc);
+
 void DrawRetroText(Shader& shader, GLuint VAO, GLint modelLoc,
     const std::string& text, float x, float y, float px, const glm::vec3& color);
 
-// --- UI con texturas ---
 GLuint CompileShaderFromSource(GLenum type, const char* src);
 GLuint CreateUITextureProgram();
 void   InitUIQuad();
@@ -183,15 +176,11 @@ GLfloat  lastX = WIDTH / 2.0f;
 GLfloat  lastY = HEIGHT / 2.0f;
 bool     firstMouse = true;
 
-// Modos de camara disponibles
 enum CameraMode { CAMERA_FREE, CAMERA_FOLLOW, CAMERA_FIRST_PERSON };
 CameraMode cameraMode = CAMERA_FREE;
 
-// Parametros de camara en tercera persona
 float followCameraDistance = 10.0f;
 float followCameraHeight = 7.0f;
-
-// Parametros de camara en primera persona
 float firstPersonHeight = 1.15f;
 float firstPersonForwardOffset = 0.65f;
 
@@ -201,15 +190,11 @@ float firstPersonForwardOffset = 0.65f;
 enum GameScreen { SCREEN_START, SCREEN_PLAYING, SCREEN_WIN, SCREEN_LOSE, SCREEN_SECRET };
 GameScreen gameScreen = SCREEN_START;
 
-const int TOTAL_ENEMIES_PER_LEVEL = 10; // Enemigos totales por nivel
+const int TOTAL_ENEMIES_PER_LEVEL = 10;
 
-// Buffer para el codigo secreto escrito en la pantalla de inicio
 std::string       secretBuffer = "";
 const std::string SECRET_CODE = "CGIH0920262";
 
-// ============================================================
-// UI: textura de imagen en pantalla (pantalla secreta)
-// ============================================================
 GLuint uiTextureProgram = 0;
 GLuint uiQuadVAO = 0;
 GLuint uiQuadVBO = 0;
@@ -219,28 +204,13 @@ GLuint adventureTexture = 0;
 ULONG_PTR gdiplusToken = 0;
 #endif
 
-// ============================================================
-// Tiempo de frame
-// ============================================================
 GLfloat deltaTime = 0.0f;
 GLfloat lastFrame = 0.0f;
 
 // ============================================================
 // Mapa del juego (30x30 tiles)
-// Leyenda de tiles:
-//   M = Metal (indestructible)
-//   B = Ladrillo (destruible con 1 bala)
-//   H = Hojas (decorativo, transparente)
-//   A = Adoquin (destruible con 2 balas)
-//   W = Agua (bloqueante)
-//   G = Aguila (base a proteger)
-//   P = Posicion inicial del jugador
-//   T = Punto de spawn enemigo tipo 2
-//   Y = Punto de spawn enemigo tipo 3
-//   Z = Punto de spawn enemigo tipo 4
-//   . = Suelo libre
 // ============================================================
-const float TILE = 2.0f; // Tamanio de cada tile en unidades de mundo
+const float TILE = 2.0f;
 
 std::vector<std::string> mapa = {
     "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
@@ -254,8 +224,8 @@ std::vector<std::string> mapa = {
     "M.BB.WHMM....B.BH..HMM.W.BB..M",
     "M....WHHHHBBBB.BBBBHHH.W.....M",
     "M.AA....B...HHHHH...B....AA..M",
-    "M......B....T...Y....B.......M",
-    "M..BB..B.............B..BB...M",
+    "M...........T...Y............M",
+    "M..BB........................M",
     "M......B.............B..H....M",
     "M.AA....B....H.H....B....AA..M",
     "M....W....BBBB.BBBB....W.....M",
@@ -275,41 +245,54 @@ std::vector<std::string> mapa = {
     "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMM"
 };
 
-// Copia original del mapa para resetear la partida
 std::vector<std::string> mapaOriginal = mapa;
 
 // ============================================================
 // Jugador
 // ============================================================
-const float PLAYER_Y = 0.28f; // Altura del jugador sobre el suelo
+const float PLAYER_Y = 0.28f;
 
 glm::vec3 playerPos(0.0f, PLAYER_Y, 0.0f);
-float playerRotY = 180.0f;  // Rotacion en grados
+float playerRotY = 180.0f;
 float playerMoveSpeed = 6.0f;
-float playerTurnSpeed = 120.0f;  // Grados por segundo
+float playerTurnSpeed = 120.0f;
 float playerCollisionRadius = 0.85f;
 bool  playerReady = false;
 int   playerLives = 3;
 const int PLAYER_MAX_LIVES = 3;
 
-// Estados posibles del jugador durante el juego
 enum PlayerState { PLAYER_OFF, PLAYER_SPAWNING, PLAYER_ALIVE, PLAYER_EXPLODING };
 PlayerState playerState = PLAYER_OFF;
 
 float playerAnimTimer = 0.0f;
-int   spawnFrame = 0;    // Frame actual de la animacion de spawn
-int   explosionFrame = 0;    // Frame actual de la animacion de explosion
+int   spawnFrame = 0;
+int   explosionFrame = 0;
 
-// Tiempos por frame de animacion
 const float spawnFrameTime = 0.35f;
 const float explosionFrameTime = 0.18f;
 
-// Poder maximo (estrella / Konami)
 bool  maxPower = false;
 float maxPowerTimer = 0.0f;
 
+// ANIM 5 — Retroceso del canon
+bool  cannonRecoilActive = false;
+float cannonRecoilTimer = 0.0f;
+const float CANNON_RECOIL_DURATION = 0.18f;
+
+float GetCannonRecoilScaleZ(float t)
+{
+    if (t <= 0.0f || t >= CANNON_RECOIL_DURATION) return 1.0f;
+    return 1.0f + 0.18f * sinf(glm::pi<float>() * t / CANNON_RECOIL_DURATION);
+}
+
+// ANIM 7 — Pulso del aguila
+float GetEaglePulseScale(float t)
+{
+    return 1.0f + 0.08f * sinf(2.0f * glm::pi<float>() * t);
+}
+
 // ============================================================
-// Bala del jugador (primaria)
+// Bala del jugador
 // ============================================================
 enum BulletState { BULLET_OFF, BULLET_MOVING, BULLET_HIT };
 
@@ -317,18 +300,16 @@ BulletState bulletState = BULLET_OFF;
 glm::vec3   bulletPos(0.0f);
 glm::vec3   bulletDir(0.0f);
 float bulletSpeed = 7.0f;
-float bulletY = 1.10f;  // Altura de la bala
-float bulletSpawnDistance = 1.65f;  // Distancia inicial desde el canon
+float bulletY = 1.10f;
+float bulletSpawnDistance = 1.65f;
 float bulletRotY = 0.0f;
 glm::vec3 bulletScale(5.00f, 5.00f, 5.00f);
 
-// Bala secundaria (solo activa con poder maximo)
 BulletState bullet2State = BULLET_OFF;
 glm::vec3   bullet2Pos(0.0f);
 glm::vec3   bullet2Dir(0.0f);
 float       bullet2RotY = 0.0f;
 
-// Danio acumulado en tiles de adoquin (necesitan 2 impactos)
 int adoquinHP[30][30] = { 0 };
 
 // ============================================================
@@ -342,29 +323,28 @@ struct Enemy {
     EnemyState state;
     glm::vec3  pos;
     float rotY;
-    float timer;       // Temporizador de animacion
-    float turnTimer;   // Tiempo desde el ultimo giro
-    int   frame;       // Frame de animacion actual
+    float timer;
+    float turnTimer;
+    int   frame;
     int   hp;
-    float shootTimer;  // Tiempo desde el ultimo disparo
-    float flashTimer;  // Para el parpadeo del tanque rojo
+    float shootTimer;
+    float flashTimer;
     bool  flashOn;
 };
 
-const int MAX_ACTIVE_ENEMIES = 4;          // Maximos enemigos simultaneos
+const int MAX_ACTIVE_ENEMIES = 4;
 std::vector<Enemy>    enemies(MAX_ACTIVE_ENEMIES);
-std::vector<glm::vec3> enemySpawnPoints;   // Posiciones de aparicion
+std::vector<glm::vec3> enemySpawnPoints;
 
 int   currentLevel = 1;
-int   enemiesRemainingToSpawn = 10;      // Enemigos que faltan por aparecer
-bool  greenSpawnedThisLevel = false;   // Si ya aparecio un verde este nivel
+int   enemiesRemainingToSpawn = 10;
+bool  greenSpawnedThisLevel = false;
 int   enemiesDestroyed = 0;
 float enemySpawnTimer = 0.0f;
-float enemySpawnInterval = 4.0f;   // Segundos entre apariciones
+float enemySpawnInterval = 4.0f;
 float enemyCollisionRadius = 0.85f;
-float enemyBulletHitRadius = 1.30f;  // Radio de colision bala-enemigo
+float enemyBulletHitRadius = 1.30f;
 
-// Balas de enemigos
 struct EnemyBullet {
     bool      active;
     glm::vec3 pos;
@@ -377,10 +357,10 @@ std::vector<EnemyBullet> enemyBullets(MAX_ENEMY_BULLETS);
 float enemyBulletSpeed = 5.2f;
 float enemyBulletY = 1.10f;
 glm::vec3 enemyBulletScale(5.00f, 5.00f, 5.00f);
-float playerHitRadius = 1.35f; // Radio de colision bala enemiga - jugador
+float playerHitRadius = 1.35f;
 
 // ============================================================
-// Aguila (base a proteger)
+// Aguila
 // ============================================================
 bool      eagleAlive = true;
 bool      eagleExploding = false;
@@ -390,8 +370,6 @@ glm::vec3 eaglePos(0.0f, 0.19f, 0.0f);
 
 // ============================================================
 // Animacion por keyframes: tanque gris especial
-// Se basa en la practica de KeyFrames: guardar cuadros clave,
-// calcular incrementos e interpolar paso a paso.
 // ============================================================
 float grayKFPosX = 0.0f;
 float grayKFPosY = PLAYER_Y;
@@ -403,15 +381,8 @@ int gray_i_max_steps = 160;
 int gray_i_curr_steps = 0;
 
 typedef struct _grayFrame {
-    float posX;
-    float posY;
-    float posZ;
-    float rotY;
-
-    float incX;
-    float incY;
-    float incZ;
-    float rotYInc;
+    float posX, posY, posZ, rotY;
+    float incX, incY, incZ, rotYInc;
 } GRAY_FRAME;
 
 GRAY_FRAME GrayKeyFrame[MAX_GRAY_FRAMES];
@@ -420,13 +391,11 @@ int  grayPlayIndex = 0;
 bool grayPlay = false;
 bool grayTankVisible = false;
 
-// Disparos al terminar el recorrido por keyframes
 bool  grayShootingPhase = false;
 int   grayShotsDone = 0;
 float grayShotTimer = 0.0f;
 const float grayShotDelay = 0.90f;
 
-// Aparicion visual antes de iniciar el movimiento
 bool  graySpawnPhase = false;
 float graySpawnTimer = 0.0f;
 float graySpawnTotalTimer = 0.0f;
@@ -434,8 +403,6 @@ int   graySpawnFrame = 0;
 const float graySpawnDuration = 0.90f;
 const float graySpawnFrameTime = 0.18f;
 
-// Bala visual exclusiva de esta animacion.
-// No usa la logica normal de colisiones para no romper el juego definitivo.
 bool grayAnimBulletActive = false;
 glm::vec3 grayAnimBulletPos(0.0f);
 glm::vec3 grayAnimBulletDir(0.0f);
@@ -452,54 +419,55 @@ int grayDestroyed = 0;
 int redDestroyed = 0;
 int greenDestroyed = 0;
 
-// Popups flotantes de puntos al destruir enemigos
 struct ScorePopup {
     bool      active;
     glm::vec3 pos;
     int       points;
-    float     timer;   // Tiempo visible
-    float     delay;   // Retardo antes de aparecer
+    float     timer;
+    float     delay;
 };
 std::vector<ScorePopup> scorePopups(8);
 
 // ============================================================
-// Items coleccionables y sus efectos activos
+// Items coleccionables
 // ============================================================
 bool  cascoActive = false;
 float cascoTimer = 0.0f;
-const float CASCO_DURATION = 30.0f;  // Segundos de invulnerabilidad
+const float CASCO_DURATION = 30.0f;
 
 bool  relojActive = false;
 float relojTimer = 0.0f;
-const float RELOJ_DURATION = 30.0f;  // Segundos de enemigos congelados
+const float RELOJ_DURATION = 30.0f;
 
 bool  palaActive = false;
 float palaTimer = 0.0f;
-const float pala_DURATION = 30.0f;   // Segundos de muros metalicos
+const float pala_DURATION = 30.0f;
 
-// Tiles convertidos por la pala (para restaurarlos al expirar)
 std::vector<std::pair<int, int>> palaConvertedTiles;
 
 const float MAX_POWER_DURATION = 30.0f;
 const float BULLET_SPEED_NORMAL = 7.0f;
 const float BULLET_SPEED_MAX_POWER = 11.0f;
 
-// Tipos de items disponibles
 enum ItemType { ITEM_CASCO = 0, ITEM_RELOJ = 1, ITEM_PALA = 2, ITEM_ESTRELLA = 3, ITEM_GRANADA = 4, ITEM_VIDA = 5 };
 
 struct Item {
     ItemType  type;
     glm::vec3 worldPos;
     bool      active;
-    float     bobTimer; // Para animacion de flotacion
+    float     bobTimer;
 };
 std::vector<Item> items;
 
-const float ITEM_PICKUP_DIST = 1.5f; // Distancia de recogida
+const float ITEM_PICKUP_DIST = 1.5f;
 
 // ============================================================
-// Codigo Konami
-// Secuencia: Arriba, Arriba, Abajo, Abajo, Izq, Der, Izq, Der, B, A
+// NUEVO: flag para saber si ya se spawneron todos los items
+// ============================================================
+bool firstKillItemsSpawned = false;
+
+// ============================================================
+// Codigo Konami (ahora solo activa MaxPower, ya no spawnea items)
 // ============================================================
 int konamiIndex = 0;
 const int KONAMI_SEQUENCE[10] = {
@@ -509,7 +477,7 @@ const int KONAMI_SEQUENCE[10] = {
 };
 
 // ============================================================
-// Sol dinamico (ciclo dia/noche simplificado)
+// Sol dinamico
 // ============================================================
 float sunAngle = 1.1f;
 float sunSpeed = 0.04f;
@@ -517,12 +485,10 @@ bool  sunPaused = false;
 const float SUN_RADIUS = 80.0f;
 const float SUN_HEIGHT = 80.0f;
 
-// Radio en que las hojas se vuelven transparentes cerca del jugador
 const float LEAF_RADIUS = TILE * 1.5f;
 
 // ============================================================
-// Geometria del cubo unitario (36 vertices, sin normales/UV)
-// Se usa para cubos de UI retro y suelo exterior
+// Geometria del cubo unitario
 // ============================================================
 float cubeVertices[] = {
     -0.5f,-0.5f,-0.5f,  0.5f,-0.5f,-0.5f,  0.5f, 0.5f,-0.5f,
@@ -539,13 +505,11 @@ float cubeVertices[] = {
      0.5f, 0.5f, 0.5f, -0.5f, 0.5f, 0.5f, -0.5f, 0.5f,-0.5f
 };
 
-// Quad de pantalla completa para el shader de cielo
 float skyQuadVertices[] = {
     -1.0f,-1.0f,  1.0f,-1.0f,  1.0f, 1.0f,
     -1.0f,-1.0f,  1.0f, 1.0f, -1.0f, 1.0f
 };
 
-// Resolucion del shadow map
 const GLuint SHADOW_WIDTH = 4096;
 const GLuint SHADOW_HEIGHT = 4096;
 
@@ -554,7 +518,6 @@ const GLuint SHADOW_HEIGHT = 4096;
 // ============================================================
 int main()
 {
-    // --- Inicializacion de GLFW ---
     glfwInit();
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
@@ -574,7 +537,6 @@ int main()
     glfwSetKeyCallback(window, KeyCallback);
     glfwSetCursorPosCallback(window, MouseCallback);
 
-    // --- Inicializacion de GLEW ---
     glewExperimental = GL_TRUE;
     if (GLEW_OK != glewInit())
     {
@@ -583,7 +545,6 @@ int main()
         return EXIT_FAILURE;
     }
 
-    // --- GDI+ para cargar PNG en Windows ---
 #ifdef _WIN32
     Gdiplus::GdiplusStartupInput gdiplusStartupInput;
     Gdiplus::GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, NULL);
@@ -596,23 +557,19 @@ int main()
 
     srand((unsigned int)time(NULL));
 
-    // --- UI de imagen para pantalla secreta ---
     uiTextureProgram = CreateUITextureProgram();
     InitUIQuad();
-    // Intentar cargar la imagen desde rutas posibles
     adventureTexture = LoadTextureFromPNG("Models/Adventure.png");
     if (adventureTexture == 0) adventureTexture = LoadTextureFromPNG("Model/Adventure.png");
     if (adventureTexture == 0) adventureTexture = LoadTextureFromPNG("Models/Adventure");
     if (adventureTexture == 0) adventureTexture = LoadTextureFromPNG("Model/Adventure");
 
-    // --- Shaders ---
     Shader cubeShader("Shader/core.vs", "Shader/core.frag");
     Shader modelShader("Shader/modelLoading.vs", "Shader/modelLoading.frag");
     Shader textureShader("Shader/texture.vs", "Shader/texture.frag");
     Shader skyShader("Shader/sky.vs", "Shader/sky.frag");
     Shader depthShader("Shader/depth.vs", "Shader/depth.frag");
 
-    // Configurar unidades de textura en los shaders que las necesitan
     textureShader.Use();
     glUniform1i(glGetUniformLocation(textureShader.Program, "texture_diffuse1"), 0);
     glUniform1i(glGetUniformLocation(textureShader.Program, "shadowMap"), 1);
@@ -621,8 +578,6 @@ int main()
     glUniform1i(glGetUniformLocation(modelShader.Program, "texture_diffuse1"), 0);
     glUniform1i(glGetUniformLocation(modelShader.Program, "shadowMap"), 1);
 
-    // --- Carga de modelos 3D ---
-    // Escenario
     Model ladrilloModel((GLchar*)"Models/ladrillos.obj");
     Model metalModel((GLchar*)"Models/metal.obj");
     Model adoquinModel((GLchar*)"Models/adoquin.obj");
@@ -631,16 +586,15 @@ int main()
     Model hojasModel((GLchar*)"Models/Hojas.obj");
     Model pisoModel((GLchar*)"Models/piso.obj");
     Model aguilaModel((GLchar*)"Models/aguila.obj");
-    Model barrilModel((GLchar*)"Models/barril.obj");  // Solo en depth pass
-    Model cajaModel((GLchar*)"Models/caja.obj");    // Solo en depth pass
+    Model barrilModel((GLchar*)"Models/barril.obj");
+    Model cajaModel((GLchar*)"Models/caja.obj");
+    Model banderaModel((GLchar*)"Models/bandera.obj");
 
-    // Tanques
-    Model tanquePropioModel((GLchar*)"Models/tanque.obj");   // Jugador
-    Model tanque2Model((GLchar*)"Models/tanque2.obj");  // Enemigo gris
-    Model tanque3Model((GLchar*)"Models/tanque3.obj");  // Enemigo verde (HP alto)
-    Model tanque4Model((GLchar*)"Models/tanque4.obj");  // Enemigo rojo / flash
+    Model tanquePropioModel((GLchar*)"Models/tanque.obj");
+    Model tanque2Model((GLchar*)"Models/tanque2.obj");
+    Model tanque3Model((GLchar*)"Models/tanque3.obj");
+    Model tanque4Model((GLchar*)"Models/tanque4.obj");
 
-    // Animaciones de aparicion y explosion
     Model generacion1Model((GLchar*)"Models/generacion1.obj");
     Model generacion2Model((GLchar*)"Models/generacion2.obj");
     Model explosion1Model((GLchar*)"Models/explosion1.obj");
@@ -649,15 +603,12 @@ int main()
     Model explosion4Model((GLchar*)"Models/explosion4.obj");
     Model explosion5Model((GLchar*)"Models/explosion5.obj");
 
-    // Proyectil
     Model balaModel((GLchar*)"Models/bala.obj");
 
-    // Puntuacion visual
     Model score100Model((GLchar*)"Models/score_100.obj");
     Model score200Model((GLchar*)"Models/score_200.obj");
     Model score300Model((GLchar*)"Models/score_300.obj");
 
-    // Items coleccionables
     Model cascoModel((GLchar*)"Models/casco.obj");
     Model relojModel((GLchar*)"Models/reloj.obj");
     Model palaModel((GLchar*)"Models/pala.obj");
@@ -665,13 +616,11 @@ int main()
     Model granadaModel((GLchar*)"Models/granada.obj");
     Model vidaModel((GLchar*)"Models/tank.obj");
 
-    // --- Inicializacion del estado del juego ---
     InitPlayerFromMap();
     InitEnemySystem();
     InitItems();
     PrintCameraMenu();
 
-    // --- VAO/VBO del cubo unitario ---
     GLuint VBO, VAO;
     glGenVertexArrays(1, &VAO);
     glGenBuffers(1, &VBO);
@@ -682,7 +631,6 @@ int main()
     glEnableVertexAttribArray(0);
     glBindVertexArray(0);
 
-    // --- VAO/VBO del quad de cielo ---
     GLuint skyVAO, skyVBO;
     glGenVertexArrays(1, &skyVAO);
     glGenBuffers(1, &skyVBO);
@@ -693,7 +641,6 @@ int main()
     glEnableVertexAttribArray(0);
     glBindVertexArray(0);
 
-    // --- Framebuffer y textura para shadow mapping ---
     GLuint depthMapFBO;
     glGenFramebuffers(1, &depthMapFBO);
 
@@ -715,24 +662,19 @@ int main()
     glReadBuffer(GL_NONE);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-    // ============================================================
-    // Bucle principal
-    // ============================================================
     while (!glfwWindowShouldClose(window))
     {
-        // --- Delta time ---
         GLfloat currentFrame = (GLfloat)glfwGetTime();
         deltaTime = currentFrame - lastFrame;
         lastFrame = currentFrame;
 
         glfwPollEvents();
 
-        // --- Logica de juego (solo durante la partida activa) ---
         if (gameScreen == SCREEN_PLAYING)
         {
             DoMovement();
             Animation();
-            if (!relojActive)       // El reloj congela a los enemigos
+            if (!relojActive)
                 UpdateEnemies();
             UpdateBullet();
             UpdateEnemyBullets();
@@ -741,29 +683,24 @@ int main()
                 CheckItemPickup();
         }
 
-        // --- Avance del sol ---
         if (!sunPaused) sunAngle += sunSpeed * deltaTime;
         if (sunAngle >= glm::pi<float>()) sunAngle = 0.05f;
 
-        // Posicion e intensidad del sol segun el angulo
         glm::vec3 sunPos(SUN_RADIUS * cos(sunAngle), SUN_HEIGHT * sin(sunAngle), -30.0f);
-        float noon = sin(sunAngle); // 0 = amanecer/atardecer, 1 = mediodia
+        float noon = sin(sunAngle);
 
-        // Color de la luz segun hora del dia
         glm::vec3 sunColor = glm::mix(
-            glm::vec3(1.0f, 0.60f, 0.20f),   // Amanecer/atardecer (naranja)
-            glm::vec3(1.0f, 0.95f, 0.80f),   // Mediodia (blanco calido)
+            glm::vec3(1.0f, 0.60f, 0.20f),
+            glm::vec3(1.0f, 0.95f, 0.80f),
             glm::clamp(noon, 0.0f, 1.0f));
         float ambientFactor = glm::mix(0.30f, 0.50f, glm::clamp(noon, 0.0f, 1.0f));
 
-        // Matrices de camara y proyeccion
         glm::mat4 projection = glm::perspective(
             glm::radians(camera.GetZoom()),
             (GLfloat)SCREEN_WIDTH / (GLfloat)SCREEN_HEIGHT, 0.1f, 200.0f);
         glm::mat4 view = GetCurrentViewMatrix();
         glm::vec3 camPos = GetCurrentCameraPosition();
 
-        // Posicion del sol en NDC (para el shader de lens flare del cielo)
         glm::vec4 sunClip = projection * view * glm::vec4(sunPos, 1.0f);
         glm::vec2 sunNDC(0.5f, 0.5f);
         if (sunClip.w > 0.0f)
@@ -772,7 +709,6 @@ int main()
             sunNDC.y = sunClip.y / sunClip.w;
         }
 
-        // --- Matriz de espacio de luz para shadow mapping ---
         float shadowOrthoSize = 70.0f;
         glm::mat4 lightProj = glm::ortho(
             -shadowOrthoSize, shadowOrthoSize,
@@ -781,14 +717,10 @@ int main()
         glm::mat4 lightView = glm::lookAt(sunPos, glm::vec3(0.0f), glm::vec3(0, 1, 0));
         glm::mat4 lightSpaceMatrix = lightProj * lightView;
 
-        // =====================================================
-        // PASE 1: Generar shadow map
-        // =====================================================
+        // PASE 1: shadow map
         glViewport(0, 0, SHADOW_WIDTH, SHADOW_HEIGHT);
         glBindFramebuffer(GL_FRAMEBUFFER, depthMapFBO);
         glClear(GL_DEPTH_BUFFER_BIT);
-
-        // Culling frontal para evitar peter-panning en sombras
         glEnable(GL_CULL_FACE);
         glCullFace(GL_FRONT);
 
@@ -805,20 +737,16 @@ int main()
         glDisable(GL_CULL_FACE);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-        // =====================================================
-        // PASE 2: Render principal
-        // =====================================================
+        // PASE 2: render principal
         glViewport(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
 
-        // Color de fondo segun hora del dia
         glm::vec3 bgColor = glm::mix(
-            glm::vec3(0.75f, 0.65f, 0.55f),  // Amanecer/atardecer
-            glm::vec3(0.18f, 0.48f, 0.85f),  // Mediodia (azul cielo)
+            glm::vec3(0.75f, 0.65f, 0.55f),
+            glm::vec3(0.18f, 0.48f, 0.85f),
             glm::clamp(noon, 0.0f, 1.0f));
         glClearColor(bgColor.r, bgColor.g, bgColor.b, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        // --- Dibujar cielo (quad full-screen sin depth write) ---
         glDepthMask(GL_FALSE);
         skyShader.Use();
         glUniform2f(glGetUniformLocation(skyShader.Program, "sunPos"), sunNDC.x, sunNDC.y);
@@ -828,15 +756,12 @@ int main()
         glBindVertexArray(0);
         glDepthMask(GL_TRUE);
 
-        // Enlazar shadow map a unidad de textura 1
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, depthMap);
 
-        // Preparar cubeShader con su localizacion de modelo
         cubeShader.Use();
         GLint cubeModelLoc = glGetUniformLocation(cubeShader.Program, "model");
 
-        // --- Pantallas especiales (no dibujan el mundo 3D) ---
         if (gameScreen == SCREEN_START)
         {
             DrawStartScreen(cubeShader, VAO, cubeModelLoc);
@@ -862,11 +787,9 @@ int main()
             continue;
         }
 
-        // Matrices de vista/proyeccion en cubeShader
         glUniformMatrix4fv(glGetUniformLocation(cubeShader.Program, "view"), 1, GL_FALSE, glm::value_ptr(view));
         glUniformMatrix4fv(glGetUniformLocation(cubeShader.Program, "projection"), 1, GL_FALSE, glm::value_ptr(projection));
 
-        // Lambda: enviar uniforms de luz a un shader dado
         auto SetLightUniforms = [&](Shader& sh)
             {
                 sh.Use();
@@ -883,7 +806,6 @@ int main()
         SetLightUniforms(modelShader);
         SetLightUniforms(textureShader);
 
-        // Resetear flags de efecto especial en textureShader
         textureShader.Use();
         glUniform1i(glGetUniformLocation(textureShader.Program, "isLeaf"), 0);
         glUniform1f(glGetUniformLocation(textureShader.Program, "leafAlpha"), 0.0f);
@@ -892,7 +814,6 @@ int main()
         glUniform1f(glGetUniformLocation(textureShader.Program, "waterTime"), (float)glfwGetTime());
         glUniform1f(glGetUniformLocation(textureShader.Program, "shieldTime"), (float)glfwGetTime());
 
-        // --- Dibujar escena principal ---
         DrawTankCityMap(
             cubeShader, modelShader, textureShader,
             VAO, cubeModelLoc,
@@ -903,15 +824,19 @@ int main()
             generacion1Model, generacion2Model,
             explosion1Model, explosion2Model, explosion3Model,
             explosion4Model, explosion5Model,
-            balaModel,
+            balaModel, banderaModel,
             score100Model, score200Model, score300Model,
             cascoModel, relojModel, palaModel,
             estrellaModel, granadaModel, vidaModel);
 
+        // ============================================================
+        // DIBUJAR HUD retro (vidas, enemigos, timers de power-ups)
+        // ============================================================
+        DrawHUD(cubeShader, VAO, cubeModelLoc);
+
         glfwSwapBuffers(window);
     }
 
-    // --- Limpieza de recursos OpenGL ---
     glDeleteVertexArrays(1, &VAO);     glDeleteBuffers(1, &VBO);
     glDeleteVertexArrays(1, &skyVAO);  glDeleteBuffers(1, &skyVBO);
     glDeleteFramebuffers(1, &depthMapFBO);
@@ -927,10 +852,8 @@ int main()
 
 // ============================================================
 // PANTALLAS RETRO
-// Dibujadas con cubos en 2D (sin dependencia de fuentes externas)
 // ============================================================
 
-// Inicia una nueva partida desde el menu principal
 void StartGameFromMenu()
 {
     secretBuffer.clear();
@@ -942,10 +865,11 @@ void StartGameFromMenu()
     playerRotY = 180.0f;
     bulletState = BULLET_OFF;
     bullet2State = BULLET_OFF;
+    cannonRecoilActive = false;
+    cannonRecoilTimer = 0.0f;
     InitPlayerFromMap();
 }
 
-// Procesa teclas en la pantalla de inicio para detectar el codigo secreto
 void ProcessSecretCode(int key)
 {
     char c = 0;
@@ -956,7 +880,6 @@ void ProcessSecretCode(int key)
 
     secretBuffer += c;
 
-    // Mantener solo los ultimos N caracteres necesarios
     if (secretBuffer.size() > SECRET_CODE.size())
         secretBuffer.erase(0, secretBuffer.size() - SECRET_CODE.size());
 
@@ -967,7 +890,6 @@ void ProcessSecretCode(int key)
         return;
     }
 
-    // Si el buffer ya no es prefijo del codigo, reiniciar
     if (SECRET_CODE.find(secretBuffer) != 0)
     {
         std::string last(1, c);
@@ -975,7 +897,7 @@ void ProcessSecretCode(int key)
     }
 }
 
-// Devuelve el patron de pixels (7 filas x 5 cols) de un caracter retro
+// Patron pixel art retro por caracter (7 filas x 5 cols)
 std::vector<std::string> GetRetroChar(char c)
 {
     switch (c)
@@ -1019,13 +941,11 @@ std::vector<std::string> GetRetroChar(char c)
     case ':': return { "00000","00100","00100","00000","00100","00100","00000" };
     case '-': return { "00000","00000","00000","11111","00000","00000","00000" };
     case '=': return { "00000","11111","00000","11111","00000","00000","00000" };
+    case '/': return { "00001","00001","00010","00100","01000","10000","10000" };
     default:  return { "00000","00000","00000","00000","00000","00000","00000" };
     }
 }
 
-// Dibuja texto en pantalla usando pequenos cubos (estilo pixel art retro)
-// x,y: posicion en pixeles desde esquina superior izquierda
-// px: tamanio de cada pixel del caracter
 void DrawRetroText(Shader& shader, GLuint VAO, GLint modelLoc,
     const std::string& text, float x, float y, float px, const glm::vec3& color)
 {
@@ -1038,12 +958,8 @@ void DrawRetroText(Shader& shader, GLuint VAO, GLint modelLoc,
     float cursorX = x;
     for (char raw : text)
     {
-        char c = (raw >= 'a' && raw <= 'z') ? (raw - 'a' + 'A') : raw; // Normalizar a mayusculas
-        if (c == ' ')
-        {
-            cursorX += px * 4.0f;
-            continue;
-        }
+        char c = (raw >= 'a' && raw <= 'z') ? (raw - 'a' + 'A') : raw;
+        if (c == ' ') { cursorX += px * 4.0f; continue; }
 
         std::vector<std::string> pattern = GetRetroChar(c);
         for (int row = 0; row < 7; row++)
@@ -1051,17 +967,16 @@ void DrawRetroText(Shader& shader, GLuint VAO, GLint modelLoc,
                 if (pattern[row][col] == '1')
                 {
                     float sx = cursorX + col * px;
-                    float sy = (float)HEIGHT - y - row * px; // Y invertida (OpenGL)
+                    float sy = (float)HEIGHT - y - row * px;
                     DrawCube(shader, VAO, modelLoc,
                         glm::vec3(sx, sy, 0.0f),
                         glm::vec3(px * 0.82f, px * 0.82f, 1.0f),
                         color);
                 }
-        cursorX += px * 6.0f; // Avance horizontal: 5 cols + 1 espacio
+        cursorX += px * 6.0f;
     }
 }
 
-// Dibuja un icono simplificado de tanque con cubos (para las pantallas de menu)
 void DrawRetroTankIcon(Shader& shader, GLuint VAO, GLint modelLoc,
     float x, float y, const glm::vec3& color)
 {
@@ -1071,18 +986,240 @@ void DrawRetroTankIcon(Shader& shader, GLuint VAO, GLint modelLoc,
     glUniformMatrix4fv(glGetUniformLocation(shader.Program, "view"), 1, GL_FALSE, glm::value_ptr(uiView));
     glUniformMatrix4fv(glGetUniformLocation(shader.Program, "projection"), 1, GL_FALSE, glm::value_ptr(uiProjection));
 
-    // Cuerpo principal
     DrawCube(shader, VAO, modelLoc, glm::vec3(x, HEIGHT - y, 0.0f), glm::vec3(44.0f, 24.0f, 1.0f), color);
-    // Torreta
     DrawCube(shader, VAO, modelLoc, glm::vec3(x, HEIGHT - y + 18.0f, 0.0f), glm::vec3(24.0f, 20.0f, 1.0f), color);
-    // Canon
     DrawCube(shader, VAO, modelLoc, glm::vec3(x + 28.0f, HEIGHT - y + 18.0f, 0.0f), glm::vec3(34.0f, 7.0f, 1.0f), color);
-    // Orugas
     DrawCube(shader, VAO, modelLoc, glm::vec3(x - 17.0f, HEIGHT - y - 17.0f, 0.0f), glm::vec3(16.0f, 8.0f, 1.0f), glm::vec3(0.05f, 0.05f, 0.05f));
     DrawCube(shader, VAO, modelLoc, glm::vec3(x + 17.0f, HEIGHT - y - 17.0f, 0.0f), glm::vec3(16.0f, 8.0f, 1.0f), glm::vec3(0.05f, 0.05f, 0.05f));
 }
 
+// ============================================================
+// HUD RETRO — vidas, enemigos y timers de power-ups  [CORREGIDO]
+//
+// Coordenadas: DrawRetroText usa y = distancia desde arriba.
+//   sy = HEIGHT - y - row*px   ?   texto empieza en HEIGHT-y
+//   y crece hacia ABAJO en pantalla.
+//
+// Panel izquierdo: 178 x 218 px, cubre y=[4, 222] desde arriba.
+//
+// VIDAS:
+//   - Etiqueta "VIDAS"  : y=10, px=4.2  ? ocupa [10, 39]
+//   - Iconos tanque     : iconY=52, scale=0.44 ? cuerpo [46,58]
+//     (gap de ~7px entre etiqueta e iconos)
+//
+// ENEMIGOS:
+//   - Etiqueta "ENEMIGOS": y=100, px=4.2 ? ocupa [100,129]
+//   - Número             : y=140, px=6.0  ? ocupa [140,182]
+//     Todo dentro del panel que llega a y=222 ?
+//
+// PODERES (panel derecho):
+//   - px reducido a 3.8 para etiquetas y números
+//   - Panel más ajustado: 220 x contenido
+// ============================================================
+void DrawHUD(Shader& shader, GLuint VAO, GLint modelLoc)
+{
+    glDisable(GL_DEPTH_TEST);
+    shader.Use();
+
+    glm::mat4 uiProjection = glm::ortho(0.0f, (float)WIDTH, 0.0f, (float)HEIGHT, -10.0f, 10.0f);
+    glm::mat4 uiView = glm::mat4(1.0f);
+    glUniformMatrix4fv(glGetUniformLocation(shader.Program, "view"), 1, GL_FALSE, glm::value_ptr(uiView));
+    glUniformMatrix4fv(glGetUniformLocation(shader.Program, "projection"), 1, GL_FALSE, glm::value_ptr(uiProjection));
+
+    // -------------------------------------------------------
+    // PANEL IZQUIERDO: vidas + enemigos
+    // Tamaño: 178 x 218. Centro en (89, HEIGHT-113).
+    // Cubre desde y=4 hasta y=222 desde arriba.
+    // -------------------------------------------------------
+    DrawCube(shader, VAO, modelLoc,
+        glm::vec3(89.0f, HEIGHT - 113.0f, -1.0f),
+        glm::vec3(178.0f, 218.0f, 1.0f),
+        glm::vec3(0.02f, 0.02f, 0.05f));
+
+    // ---- ETIQUETA "VIDAS" ----
+    // px=4.2 ? altura del texto = 7*4.2 = 29.4px, de y=10 a y=39.4
+    DrawRetroText(shader, VAO, modelLoc, "VIDAS",
+        10.0f, 10.0f, 4.2f, glm::vec3(0.95f, 0.82f, 0.25f));
+
+    // ---- ICONOS DE TANQUE (vidas) ----
+    // iconY=52: centro del cuerpo en HEIGHT-52.
+    // Cuerpo: 44*0.44=19.4 x 24*0.44=10.6  ? va de HEIGHT-46.7 a HEIGHT-57.3
+    // Gap desde texto (termina en HEIGHT-39.4): ~7px ?
+    // Oruga inferior: HEIGHT-52 - 17*0.44 = HEIGHT-59.5 ? dentro del panel ?
+    // 3 iconos en x=16, 66, 116 (separacion 50px, ancho icono ~20px)
+    {
+        const float IS = 0.44f; // icon scale
+        for (int i = 0; i < PLAYER_MAX_LIVES; i++)
+        {
+            float iconX = 16.0f + i * 50.0f;
+            float iconY = 52.0f;
+
+            glm::vec3 bodyColor = (i < playerLives)
+                ? glm::vec3(0.20f, 0.90f, 0.25f)
+                : glm::vec3(0.18f, 0.18f, 0.20f);
+            glm::vec3 trackColor = (i < playerLives)
+                ? glm::vec3(0.05f, 0.35f, 0.05f)
+                : glm::vec3(0.08f, 0.08f, 0.08f);
+
+            // Cuerpo
+            DrawCube(shader, VAO, modelLoc,
+                glm::vec3(iconX, HEIGHT - iconY, 0.0f),
+                glm::vec3(44.0f * IS, 24.0f * IS, 1.0f),
+                bodyColor);
+            // Torreta
+            DrawCube(shader, VAO, modelLoc,
+                glm::vec3(iconX, HEIGHT - iconY + 18.0f * IS, 0.0f),
+                glm::vec3(24.0f * IS, 20.0f * IS, 1.0f),
+                bodyColor);
+            // Canon
+            DrawCube(shader, VAO, modelLoc,
+                glm::vec3(iconX + 28.0f * IS, HEIGHT - iconY + 18.0f * IS, 0.0f),
+                glm::vec3(34.0f * IS, 7.0f * IS, 1.0f),
+                bodyColor);
+            // Orugas
+            DrawCube(shader, VAO, modelLoc,
+                glm::vec3(iconX - 17.0f * IS, HEIGHT - iconY - 17.0f * IS, 0.0f),
+                glm::vec3(16.0f * IS, 8.0f * IS, 1.0f),
+                trackColor);
+            DrawCube(shader, VAO, modelLoc,
+                glm::vec3(iconX + 17.0f * IS, HEIGHT - iconY - 17.0f * IS, 0.0f),
+                glm::vec3(16.0f * IS, 8.0f * IS, 1.0f),
+                trackColor);
+        }
+    }
+
+    // ---- SEPARADOR HORIZONTAL ----
+    // Linea entre bloque VIDAS y bloque ENEMIGOS
+    DrawCube(shader, VAO, modelLoc,
+        glm::vec3(89.0f, HEIGHT - 84.0f, 0.0f),
+        glm::vec3(162.0f, 1.5f, 1.0f),
+        glm::vec3(0.25f, 0.25f, 0.30f));
+
+    // ---- ETIQUETA "ENEMIGOS" ----
+    // px=4.2 ? altura = 29.4px, de y=92 a y=121.4
+    DrawRetroText(shader, VAO, modelLoc, "ENEMIGOS",
+        8.0f, 92.0f, 4.2f, glm::vec3(0.95f, 0.35f, 0.35f));
+
+    // ---- CONTADOR de enemigos ----
+    // px=6.5 ? altura = 45.5px, de y=130 a y=175.5
+    // Panel llega a y=222 ?
+    {
+        int enemigosRestantes = enemiesRemainingToSpawn + CountActiveEnemies();
+        if (enemigosRestantes < 0) enemigosRestantes = 0;
+        std::string enStr = std::to_string(enemigosRestantes) + "/" + std::to_string(TOTAL_ENEMIES_PER_LEVEL);
+        // Centrar el texto en el panel (ancho 178px)
+        // Cada caracter ocupa 6*px px, espacio = 4*px
+        float charW = 6.5f * 6.0f;
+        float numChars = (float)enStr.size();
+        float textW = numChars * charW - 6.5f; // ultimo caracter sin trailing space
+        float textStartX = (178.0f - textW) * 0.5f;
+        DrawRetroText(shader, VAO, modelLoc, enStr,
+            textStartX, 130.0f, 6.5f, glm::vec3(1.0f, 1.0f, 1.0f));
+    }
+
+    // -------------------------------------------------------
+    // PANEL DERECHO: power-ups activos
+    // Solo se muestra si hay al menos uno activo.
+    // -------------------------------------------------------
+    bool anyPower = cascoActive || relojActive || palaActive || maxPower;
+    if (anyPower)
+    {
+        // Calcular cuantos poderes hay para dimensionar el panel
+        int numPowers = (cascoActive ? 1 : 0) + (relojActive ? 1 : 0)
+            + (palaActive ? 1 : 0) + (maxPower ? 1 : 0);
+
+        // Cada poder ocupa: etiqueta (~16px) + barra+numero (~18px) + gap (6px) = ~40px
+        // + titulo (~22px) + margen superior/inferior (10+10)
+        float panelH = 22.0f + (float)numPowers * 40.0f + 20.0f;
+        float panelW = 210.0f;
+        float panelCX = (float)WIDTH - panelW * 0.5f - 4.0f;
+        float panelCY = HEIGHT - panelH * 0.5f - 4.0f;
+
+        DrawCube(shader, VAO, modelLoc,
+            glm::vec3(panelCX, panelCY, -1.0f),
+            glm::vec3(panelW, panelH, 1.0f),
+            glm::vec3(0.02f, 0.02f, 0.05f));
+
+        // Titulo "PODERES"
+        float titleX = (float)WIDTH - panelW + 6.0f;
+        DrawRetroText(shader, VAO, modelLoc, "PODERES",
+            titleX, 10.0f, 4.0f, glm::vec3(0.95f, 0.82f, 0.25f));
+
+        // Variables de layout para las barras
+        const float BAR_W = 130.0f;
+        const float BAR_H = 10.0f;
+        const float LABEL_X = (float)WIDTH - panelW + 6.0f;
+        const float BAR_X = LABEL_X;
+        float       barY = 36.0f; // distancia desde arriba para la primera etiqueta
+
+        // Helper: dibuja etiqueta + barra + segundos
+        auto DrawTimerBar = [&](const std::string& label,
+            float timerVal, float maxVal,
+            const glm::vec3& barColor,
+            const glm::vec3& labelColor)
+            {
+                // Etiqueta  (px=3.8 ? alto=26.6px)
+                DrawRetroText(shader, VAO, modelLoc, label,
+                    LABEL_X, barY, 3.8f, labelColor);
+                barY += 20.0f;
+
+                // Fondo de barra
+                DrawCube(shader, VAO, modelLoc,
+                    glm::vec3(BAR_X + BAR_W * 0.5f, HEIGHT - barY, 0.0f),
+                    glm::vec3(BAR_W, BAR_H, 1.0f),
+                    glm::vec3(0.15f, 0.15f, 0.20f));
+
+                // Relleno proporcional
+                float ratio = glm::clamp(timerVal / maxVal, 0.0f, 1.0f);
+                float fillW = BAR_W * ratio;
+                if (fillW > 1.0f)
+                    DrawCube(shader, VAO, modelLoc,
+                        glm::vec3(BAR_X + fillW * 0.5f, HEIGHT - barY, 0.0f),
+                        glm::vec3(fillW, BAR_H, 1.0f),
+                        barColor);
+
+                // Segundos restantes (px=3.8)
+                int secs = (int)ceilf(timerVal);
+                if (secs < 0) secs = 0;
+                DrawRetroText(shader, VAO, modelLoc,
+                    std::to_string(secs) + "S",
+                    BAR_X + BAR_W + 4.0f, barY - 16.0f,
+                    3.8f, glm::vec3(0.90f, 0.90f, 0.90f));
+
+                barY += 20.0f; // gap antes del siguiente poder
+            };
+
+        if (cascoActive)
+            DrawTimerBar("CASCO", cascoTimer, CASCO_DURATION,
+                glm::vec3(0.25f, 0.70f, 1.0f), glm::vec3(0.25f, 0.70f, 1.0f));
+
+        if (relojActive)
+            DrawTimerBar("RELOJ", relojTimer, RELOJ_DURATION,
+                glm::vec3(1.0f, 0.90f, 0.20f), glm::vec3(1.0f, 0.90f, 0.20f));
+
+        if (palaActive)
+            DrawTimerBar("PALA", palaTimer, pala_DURATION,
+                glm::vec3(0.60f, 0.40f, 0.15f), glm::vec3(0.60f, 0.40f, 0.15f));
+
+        if (maxPower)
+            DrawTimerBar("PODER", maxPowerTimer, MAX_POWER_DURATION,
+                glm::vec3(1.0f, 0.35f, 0.80f), glm::vec3(1.0f, 0.35f, 0.80f));
+    }
+
+    // -------------------------------------------------------
+    // PUNTUACION — centrada arriba
+    // -------------------------------------------------------
+    DrawRetroText(shader, VAO, modelLoc,
+        "SCORE:" + std::to_string(score),
+        (float)(WIDTH / 2) - 80.0f, 10.0f, 6.0f,
+        glm::vec3(0.95f, 0.82f, 0.25f));
+
+    glEnable(GL_DEPTH_TEST);
+}
+
+// ============================================================
 // Pantalla de inicio
+// ============================================================
 void DrawStartScreen(Shader& shader, GLuint VAO, GLint modelLoc)
 {
     glDisable(GL_DEPTH_TEST);
@@ -1092,7 +1229,6 @@ void DrawStartScreen(Shader& shader, GLuint VAO, GLint modelLoc)
     glUniformMatrix4fv(glGetUniformLocation(shader.Program, "view"), 1, GL_FALSE, glm::value_ptr(uiView));
     glUniformMatrix4fv(glGetUniformLocation(shader.Program, "projection"), 1, GL_FALSE, glm::value_ptr(uiProjection));
 
-    // Fondo y marco
     DrawCube(shader, VAO, modelLoc, glm::vec3(WIDTH / 2.0f, HEIGHT / 2.0f, 0.0f), glm::vec3(WIDTH, HEIGHT, 1.0f), glm::vec3(0.02f, 0.02f, 0.04f));
     DrawCube(shader, VAO, modelLoc, glm::vec3(WIDTH / 2.0f, HEIGHT / 2.0f, 0.0f), glm::vec3(900.0f, 430.0f, 1.0f), glm::vec3(0.08f, 0.08f, 0.10f));
     DrawCube(shader, VAO, modelLoc, glm::vec3(WIDTH / 2.0f, HEIGHT / 2.0f, 0.0f), glm::vec3(860.0f, 390.0f, 1.0f), glm::vec3(0.02f, 0.02f, 0.04f));
@@ -1106,7 +1242,9 @@ void DrawStartScreen(Shader& shader, GLuint VAO, GLint modelLoc)
     glEnable(GL_DEPTH_TEST);
 }
 
-// Pantalla de fin de partida (victoria o derrota) con estadisticas
+// ============================================================
+// Pantalla de fin de partida
+// ============================================================
 void DrawFinalScreen(Shader& shader, GLuint VAO, GLint modelLoc, bool win)
 {
     glDisable(GL_DEPTH_TEST);
@@ -1120,7 +1258,6 @@ void DrawFinalScreen(Shader& shader, GLuint VAO, GLint modelLoc, bool win)
     int remaining = TOTAL_ENEMIES_PER_LEVEL - destroyed;
     if (remaining < 0) remaining = 0;
 
-    // Fondo y marco
     DrawCube(shader, VAO, modelLoc, glm::vec3(WIDTH / 2.0f, HEIGHT / 2.0f, 0.0f), glm::vec3(WIDTH, HEIGHT, 1.0f), glm::vec3(0.02f, 0.02f, 0.04f));
     DrawCube(shader, VAO, modelLoc, glm::vec3(WIDTH / 2.0f, HEIGHT / 2.0f, 0.0f), glm::vec3(980.0f, 610.0f, 1.0f), glm::vec3(0.08f, 0.08f, 0.10f));
     DrawCube(shader, VAO, modelLoc, glm::vec3(WIDTH / 2.0f, HEIGHT / 2.0f, 0.0f), glm::vec3(940.0f, 570.0f, 1.0f), glm::vec3(0.02f, 0.02f, 0.04f));
@@ -1130,8 +1267,7 @@ void DrawFinalScreen(Shader& shader, GLuint VAO, GLint modelLoc, bool win)
     else
         DrawRetroText(shader, VAO, modelLoc, "YOU LOSE", 385.0f, 70.0f, 18.0f, glm::vec3(0.95f, 0.25f, 0.25f));
 
-    DrawRetroText(shader, VAO, modelLoc, "REPORTE FINAL",
-        405.0f, 180.0f, 8.0f, glm::vec3(0.95f, 0.82f, 0.25f));
+    DrawRetroText(shader, VAO, modelLoc, "REPORTE FINAL", 405.0f, 180.0f, 8.0f, glm::vec3(0.95f, 0.82f, 0.25f));
     DrawRetroText(shader, VAO, modelLoc,
         "TANQUES TOTALES: " + std::to_string(TOTAL_ENEMIES_PER_LEVEL),
         285.0f, 250.0f, 6.0f, glm::vec3(0.90f, 0.90f, 0.90f));
@@ -1160,7 +1296,9 @@ void DrawFinalScreen(Shader& shader, GLuint VAO, GLint modelLoc, bool win)
     glEnable(GL_DEPTH_TEST);
 }
 
-// Pantalla secreta (accesible con codigo secreto desde el menu)
+// ============================================================
+// Pantalla secreta
+// ============================================================
 void DrawSecretScreen(Shader& shader, GLuint VAO, GLint modelLoc)
 {
     glDisable(GL_DEPTH_TEST);
@@ -1170,7 +1308,6 @@ void DrawSecretScreen(Shader& shader, GLuint VAO, GLint modelLoc)
     glUniformMatrix4fv(glGetUniformLocation(shader.Program, "view"), 1, GL_FALSE, glm::value_ptr(uiView));
     glUniformMatrix4fv(glGetUniformLocation(shader.Program, "projection"), 1, GL_FALSE, glm::value_ptr(uiProjection));
 
-    // Fondo y marco
     DrawCube(shader, VAO, modelLoc, glm::vec3(WIDTH / 2.0f, HEIGHT / 2.0f, 0.0f), glm::vec3(WIDTH, HEIGHT, 1.0f), glm::vec3(0.02f, 0.02f, 0.04f));
     DrawCube(shader, VAO, modelLoc, glm::vec3(WIDTH / 2.0f, HEIGHT / 2.0f, 0.0f), glm::vec3(980.0f, 640.0f, 1.0f), glm::vec3(0.08f, 0.08f, 0.10f));
     DrawCube(shader, VAO, modelLoc, glm::vec3(WIDTH / 2.0f, HEIGHT / 2.0f, 0.0f), glm::vec3(940.0f, 600.0f, 1.0f), glm::vec3(0.02f, 0.02f, 0.04f));
@@ -1181,7 +1318,6 @@ void DrawSecretScreen(Shader& shader, GLuint VAO, GLint modelLoc)
         DrawRetroText(shader, VAO, modelLoc, "NO SE ENCONTRO ADVENTURE.PNG",
             270.0f, 270.0f, 6.0f, glm::vec3(0.95f, 0.35f, 0.35f));
 
-    // Restaurar shader de cubos despues de DrawUIImage
     shader.Use();
     glUniformMatrix4fv(glGetUniformLocation(shader.Program, "view"), 1, GL_FALSE, glm::value_ptr(uiView));
     glUniformMatrix4fv(glGetUniformLocation(shader.Program, "projection"), 1, GL_FALSE, glm::value_ptr(uiProjection));
@@ -1192,10 +1328,8 @@ void DrawSecretScreen(Shader& shader, GLuint VAO, GLint modelLoc)
 }
 
 // ============================================================
-// UI CON TEXTURAS (imagen PNG para pantalla secreta)
+// UI CON TEXTURAS
 // ============================================================
-
-// Compila un shader GLSL desde codigo fuente en memoria
 GLuint CompileShaderFromSource(GLenum type, const char* src)
 {
     GLuint shader = glCreateShader(type);
@@ -1204,7 +1338,6 @@ GLuint CompileShaderFromSource(GLenum type, const char* src)
     return shader;
 }
 
-// Crea el programa de shader para dibujar un quad con textura en pantalla
 GLuint CreateUITextureProgram()
 {
     const char* vs =
@@ -1232,7 +1365,6 @@ GLuint CreateUITextureProgram()
     return prog;
 }
 
-// Inicializa el VAO/VBO del quad de UI (vertices dinamicos)
 void InitUIQuad()
 {
     glGenVertexArrays(1, &uiQuadVAO);
@@ -1240,16 +1372,13 @@ void InitUIQuad()
     glBindVertexArray(uiQuadVAO);
     glBindBuffer(GL_ARRAY_BUFFER, uiQuadVBO);
     glBufferData(GL_ARRAY_BUFFER, sizeof(float) * 24, NULL, GL_DYNAMIC_DRAW);
-    // Atributo 0: posicion (vec2)
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
     glEnableVertexAttribArray(0);
-    // Atributo 1: coordenada UV (vec2)
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(2 * sizeof(float)));
     glEnableVertexAttribArray(1);
     glBindVertexArray(0);
 }
 
-// Carga una imagen PNG como textura OpenGL (solo Windows via GDI+)
 GLuint LoadTextureFromPNG(const char* path)
 {
 #ifdef _WIN32
@@ -1271,7 +1400,6 @@ GLuint LoadTextureFromPNG(const char* path)
     GLuint tex = 0;
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
-    // GDI+ entrega los canales como BGRA, OpenGL necesita GL_BGRA
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, data.Scan0);
     glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -1281,24 +1409,19 @@ GLuint LoadTextureFromPNG(const char* path)
     bitmap.UnlockBits(&data);
     return tex;
 #else
-    return 0; // Sin soporte en plataformas no-Windows
+    return 0;
 #endif
 }
 
-// Dibuja una imagen texturizada en coordenadas de pantalla (pixeles)
-// x,y: esquina superior izquierda | w,h: ancho y alto en pixeles
 void DrawUIImage(GLuint texture, float x, float y, float w, float h)
 {
     if (texture == 0 || uiTextureProgram == 0 || uiQuadVAO == 0) return;
 
-    // Convertir coordenadas de pantalla a NDC [-1, 1]
     float left = (x / WIDTH) * 2.0f - 1.0f;
     float right = ((x + w) / WIDTH) * 2.0f - 1.0f;
     float top = 1.0f - (y / HEIGHT) * 2.0f;
     float bottom = 1.0f - ((y + h) / HEIGHT) * 2.0f;
 
-    // 6 vertices: 2 triangulos formando un quad
-    // Formato: [posX, posY, u, v]
     float verts[] = {
         left,  bottom, 0.0f, 1.0f,
         right, bottom, 1.0f, 1.0f,
@@ -1323,8 +1446,6 @@ void DrawUIImage(GLuint texture, float x, float y, float w, float h)
 // ============================================================
 // UTILIDADES DEL MAPA
 // ============================================================
-
-// Convierte posicion de tile (columna, fila) a coordenadas de mundo
 glm::vec3 TileToWorld(int tileX, int tileZ)
 {
     int cols = (int)mapa[0].size();
@@ -1341,8 +1462,6 @@ glm::vec3 TileToWorld(int tileX, int tileZ)
 // ============================================================
 // SISTEMA DE ITEMS
 // ============================================================
-
-// Inicializa los slots de items (ninguno activo al inicio)
 void InitItems()
 {
     items.clear();
@@ -1355,13 +1474,42 @@ void InitItems()
         it.bobTimer = 0.0f;
         items.push_back(it);
     }
-    std::cout << "[ITEMS] Slots preparados: casco, reloj, pala, estrella, granada y vida.\n";
+    firstKillItemsSpawned = false;
+    std::cout << "[ITEMS] Slots preparados.\n";
 }
 
-// Actualiza la animacion de flotacion de items y la duracion de efectos activos
+// ============================================================
+// NUEVO: Spawnea los 6 items distintos al primer kill
+// Los coloca en posiciones libres distribuidas por el mapa.
+// ============================================================
+void SpawnAllItemsFirstKill()
+{
+    if (firstKillItemsSpawned) return;
+    firstKillItemsSpawned = true;
+
+    // Asegurar que hay suficientes slots en el vector
+    while ((int)items.size() < 6)
+    {
+        Item it;
+        it.type = ITEM_CASCO;
+        it.active = false;
+        it.bobTimer = 0.0f;
+        it.worldPos = glm::vec3(0.0f, 1.4f, 0.0f);
+        items.push_back(it);
+    }
+
+    for (int t = 0; t < 6; t++)
+    {
+        items[t].type = (ItemType)t;
+        items[t].worldPos = GetRandomFreeItemPosition();
+        items[t].active = true;
+        items[t].bobTimer = (float)t * 0.8f; // desfase para que no sigan el mismo ritmo
+    }
+    std::cout << "[ITEMS] 6 items spawnados tras primer kill.\n";
+}
+
 void UpdateItems(float dt)
 {
-    // Animacion de flotacion (oscila en Y)
     for (auto& it : items)
         if (it.active)
         {
@@ -1369,106 +1517,61 @@ void UpdateItems(float dt)
             it.worldPos.y = 1.4f + 0.3f * sinf(it.bobTimer * 2.5f);
         }
 
-    // Decrementar timers de efectos activos
     if (cascoActive)
     {
         cascoTimer -= dt;
-        if (cascoTimer <= 0.0f)
-        {
-            cascoActive = false;
-            cascoTimer = 0.0f;
-            std::cout << "[CASCO] Proteccion terminada.\n";
-        }
+        if (cascoTimer <= 0.0f) { cascoActive = false; cascoTimer = 0.0f; std::cout << "[CASCO] Terminado.\n"; }
     }
     if (relojActive)
     {
         relojTimer -= dt;
-        if (relojTimer <= 0.0f)
-        {
-            relojActive = false;
-            relojTimer = 0.0f;
-            std::cout << "[RELOJ] Tiempo terminado.\n";
-        }
+        if (relojTimer <= 0.0f) { relojActive = false; relojTimer = 0.0f; std::cout << "[RELOJ] Terminado.\n"; }
     }
     if (palaActive)
     {
         palaTimer -= dt;
-        if (palaTimer <= 0.0f)
-        {
-            RestorePalaEffect();
-            palaActive = false;
-            palaTimer = 0.0f;
-            std::cout << "[PALA] Tiempo terminado. Bloques restaurados.\n";
-        }
+        if (palaTimer <= 0.0f) { RestorePalaEffect(); palaActive = false; palaTimer = 0.0f; std::cout << "[PALA] Terminada.\n"; }
     }
     if (maxPower)
     {
         maxPowerTimer -= dt;
-        if (maxPowerTimer <= 0.0f)
-        {
-            maxPower = false;
-            maxPowerTimer = 0.0f;
-            bulletSpeed = BULLET_SPEED_NORMAL;
-            std::cout << "[PODER] Poder maximo terminado.\n";
-        }
+        if (maxPowerTimer <= 0.0f) { maxPower = false; maxPowerTimer = 0.0f; bulletSpeed = BULLET_SPEED_NORMAL; std::cout << "[PODER] Terminado.\n"; }
+    }
+
+    // ANIM 5: retroceso del canon
+    if (cannonRecoilActive)
+    {
+        cannonRecoilTimer += dt;
+        if (cannonRecoilTimer >= CANNON_RECOIL_DURATION) { cannonRecoilActive = false; cannonRecoilTimer = 0.0f; }
     }
 }
 
-// Comprueba si el jugador toca algun item y aplica su efecto
 void CheckItemPickup()
 {
     for (auto& it : items)
     {
         if (!it.active) continue;
-
         float dx = playerPos.x - it.worldPos.x;
         float dz = playerPos.z - it.worldPos.z;
-        float dist = sqrtf(dx * dx + dz * dz);
-
-        if (dist <= ITEM_PICKUP_DIST)
+        if (sqrtf(dx * dx + dz * dz) <= ITEM_PICKUP_DIST)
         {
             it.active = false;
             switch (it.type)
             {
-            case ITEM_CASCO:
-                cascoActive = true;
-                cascoTimer = CASCO_DURATION;
-                std::cout << "[ITEM] Casco recogido! Proteccion 30s\n";
-                break;
-            case ITEM_RELOJ:
-                relojActive = true;
-                relojTimer = RELOJ_DURATION;
-                std::cout << "[ITEM] Reloj recogido! Tanques detenidos 30s\n";
-                break;
-            case ITEM_PALA:
-                ApplyPalaEffect();
-                palaActive = true;
-                palaTimer = pala_DURATION;
-                std::cout << "[ITEM] Pala recogida! Bloques alrededor del aguila convertidos a metal por 30s.\n";
-                break;
-            case ITEM_ESTRELLA:
-                ActivateMaxPower();
-                std::cout << "[ITEM] Poder maximo por 30s\n";
-                break;
-            case ITEM_GRANADA:
-                DestroyEnemiesWithGrenade();
-                std::cout << "[ITEM] Granada: enemigos destruidos.\n";
-                break;
-            case ITEM_VIDA:
-                playerLives++;
-                std::cout << "[ITEM] Vida extra. Vidas: " << playerLives << "\n";
-                break;
+            case ITEM_CASCO:    cascoActive = true; cascoTimer = CASCO_DURATION; std::cout << "[ITEM] Casco.\n"; break;
+            case ITEM_RELOJ:    relojActive = true; relojTimer = RELOJ_DURATION; std::cout << "[ITEM] Reloj.\n"; break;
+            case ITEM_PALA:     ApplyPalaEffect(); palaActive = true; palaTimer = pala_DURATION; std::cout << "[ITEM] Pala.\n"; break;
+            case ITEM_ESTRELLA: ActivateMaxPower(); std::cout << "[ITEM] Estrella.\n"; break;
+            case ITEM_GRANADA:  DestroyEnemiesWithGrenade(); std::cout << "[ITEM] Granada.\n"; break;
+            case ITEM_VIDA:     playerLives++; std::cout << "[ITEM] Vida. Vidas: " << playerLives << "\n"; break;
             }
         }
     }
 }
 
-// Convierte los tiles de ladrillo adyacentes al aguila en metal durante 30s
 void ApplyPalaEffect()
 {
-    if (!palaConvertedTiles.empty())
-        RestorePalaEffect(); // Restaurar antes de aplicar de nuevo
-
+    if (!palaConvertedTiles.empty()) RestorePalaEffect();
     int rows = (int)mapa.size(), cols = (int)mapa[0].size();
     for (int z = 0; z < rows; z++)
         for (int x = 0; x < cols; x++)
@@ -1483,10 +1586,8 @@ void ApplyPalaEffect()
                             palaConvertedTiles.push_back({ nx, nz });
                         }
                     }
-    std::cout << "[PALA] Bloques alrededor del aguila convertidos a metal por 30s.\n";
 }
 
-// Restaura los tiles que convirtio la pala a su tipo original (ladrillo)
 void RestorePalaEffect()
 {
     int rows = (int)mapa.size(), cols = (int)mapa[0].size();
@@ -1499,17 +1600,15 @@ void RestorePalaEffect()
     palaConvertedTiles.clear();
 }
 
-// Dibuja todos los items activos con rotacion y flotacion animadas
 void DrawItems(Shader& textureShader,
     Model& cascoModel, Model& relojModel, Model& palaModel,
     Model& estrellaModel, Model& granadaModel, Model& vidaModel)
 {
-    float rotY = (float)glfwGetTime() * 90.0f; // Rotacion continua
+    float rotY = (float)glfwGetTime() * 90.0f;
 
     for (auto& it : items)
     {
         if (!it.active) continue;
-
         Model* mdl = nullptr;
         glm::vec3 sc(0.55f, 0.55f, 0.55f);
 
@@ -1540,12 +1639,10 @@ void DrawItems(Shader& textureShader,
     }
 }
 
-// Genera un item aleatorio en la posicion donde fue destruido un tanque rojo
 void SpawnRandomItemAt(const glm::vec3& pos)
 {
-    ItemType type = (ItemType)(rand() % 6); // Todos los tipos con igual probabilidad
-
-    // Buscar slot libre o agregar uno nuevo
+    // Los tanques rojos siguen soltando un item aleatorio como antes
+    ItemType type = (ItemType)(rand() % 6);
     int slot = -1;
     for (int i = 0; i < (int)items.size(); i++)
         if (!items[i].active) { slot = i; break; }
@@ -1566,24 +1663,20 @@ void SpawnRandomItemAt(const glm::vec3& pos)
         items[slot].active = true;
         items[slot].bobTimer = 0.0f;
     }
-    std::cout << "[ITEM] Item generado por tanque rojo.\n";
+    std::cout << "[ITEM] Item del tanque rojo generado.\n";
 }
 
-// Devuelve la alpha de transparencia de las hojas en una posicion dada
-// (las hojas se vuelven transparentes cuando el jugador esta debajo)
 float GetLeafAlphaAt(float wx, float wz)
 {
     if (playerState != PLAYER_ALIVE) return 0.0f;
-    float dx = playerPos.x - wx;
-    float dz = playerPos.z - wz;
+    float dx = playerPos.x - wx, dz = playerPos.z - wz;
     float dist = sqrtf(dx * dx + dz * dz);
     if (dist > LEAF_RADIUS) return 0.0f;
     return glm::clamp(1.0f - glm::smoothstep(TILE * 0.4f, LEAF_RADIUS, dist), 0.0f, 0.80f);
 }
 
 // ============================================================
-// PASE DE SOMBRAS (depth pass)
-// Solo dibuja la geometria solida que proyecta sombras
+// PASE DE SOMBRAS
 // ============================================================
 void DrawSceneDepthPass(
     Shader& depthShader, GLuint VAO,
@@ -1595,7 +1688,6 @@ void DrawSceneDepthPass(
     int rows = (int)mapa.size(), cols = (int)mapa[0].size();
     float ox = (cols * TILE) / 2.0f, oz = (rows * TILE) / 2.0f;
 
-    // Escalas fijas para el depth pass
     glm::vec3 pisoScale(0.40f, 1, 0.40f);
     glm::vec3 brickScale(1, 1, 1), metalScale(1, 1, 1), adoquinScale(1, 1, 1);
     glm::vec3 barrilScale(0.5f, 0.5f, 0.5f), cajaScale(0.4f, 0.4f, 0.4f);
@@ -1619,7 +1711,6 @@ void DrawSceneDepthPass(
             case 'A': DrawTexturedModelAtDepth(adoquinModel, depthShader, glm::vec3(wx, 1.12f, wz), adoquinScale, rot0); break;
             case 'R': DrawTexturedModelAtDepth(barrilModel, depthShader, glm::vec3(wx, 1.50f, wz), barrilScale, rot0); break;
             case 'C': DrawTexturedModelAtDepth(cajaModel, depthShader, glm::vec3(wx, 0.32f, wz), cajaScale, rot0); break;
-                // Tanques enemigos fijos en el mapa (puntos de spawn visuales)
             case 'T': DrawTexturedModelAtDepth(tanque2Model, depthShader, glm::vec3(wx, PLAYER_Y, wz), tanqueScale, glm::vec3(0, 180, 0)); break;
             case 'Y': DrawTexturedModelAtDepth(tanque3Model, depthShader, glm::vec3(wx, PLAYER_Y, wz), tanqueScale, glm::vec3(0, 180, 0)); break;
             case 'Z': DrawTexturedModelAtDepth(tanque4Model, depthShader, glm::vec3(wx, PLAYER_Y, wz), tanqueScale, glm::vec3(0, 180, 0)); break;
@@ -1627,12 +1718,10 @@ void DrawSceneDepthPass(
             }
         }
 
-    // Sombra del tanque del jugador
     if (playerState == PLAYER_ALIVE)
         DrawTexturedModelAtDepth(tanquePropioModel, depthShader,
             playerPos, tanqueScale, glm::vec3(0, playerRotY, 0));
 
-    // Sombra del tanque gris animado por keyframes
     if (grayTankVisible)
         DrawTexturedModelAtDepth(tanque2Model, depthShader,
             glm::vec3(grayKFPosX, grayKFPosY, grayKFPosZ), tanqueScale, glm::vec3(0, grayKFRotY, 0));
@@ -1651,7 +1740,7 @@ void DrawTankCityMap(
     Model& generacion1Model, Model& generacion2Model,
     Model& explosion1Model, Model& explosion2Model, Model& explosion3Model,
     Model& explosion4Model, Model& explosion5Model,
-    Model& balaModel,
+    Model& balaModel, Model& banderaModel,
     Model& score100Model, Model& score200Model, Model& score300Model,
     Model& cascoModel, Model& relojModel, Model& palaModel,
     Model& estrellaModel, Model& granadaModel, Model& vidaModel)
@@ -1659,14 +1748,12 @@ void DrawTankCityMap(
     int rows = (int)mapa.size(), cols = (int)mapa[0].size();
     float ox = (cols * TILE) / 2.0f, oz = (rows * TILE) / 2.0f;
 
-    // Borde exterior del mapa
     cubeShader.Use();
     DrawCube(cubeShader, VAO, cubeModelLoc,
         glm::vec3(0, -0.10f, 0),
         glm::vec3(cols * TILE + 4.0f, 0.05f, rows * TILE + 4.0f),
         glm::vec3(0.08f, 0.08f, 0.08f));
 
-    // Escalas de modelos
     glm::vec3 brickScale(1, 1, 1), metalScale(1, 1, 1), adoquinScale(1, 1, 1);
     glm::vec3 aguaScale(1, 0.03f, 0.5f), hojasScale(1, 1, 1), pisoScale(0.4f, 1, 0.4f);
     glm::vec3 aguilaScale(0.35f, 0.55f, 0.35f);
@@ -1678,7 +1765,7 @@ void DrawTankCityMap(
     glm::vec3 genScale(1, 1, 1), rot0(0);
     float currentTime = (float)glfwGetTime();
 
-    // ---- Dibujar tiles del mapa ----
+    // ---- Tiles del mapa ----
     for (int z = 0; z < rows; z++)
     {
         for (int x = 0; x < cols; x++)
@@ -1687,7 +1774,6 @@ void DrawTankCityMap(
             float wx = (x * TILE) - ox + TILE / 2.0f;
             float wz = (z * TILE) - oz + TILE / 2.0f;
 
-            // Piso en todos los tiles
             textureShader.Use();
             glUniform1i(glGetUniformLocation(textureShader.Program, "isLeaf"), 0);
             glUniform1f(glGetUniformLocation(textureShader.Program, "leafAlpha"), 0.0f);
@@ -1695,14 +1781,12 @@ void DrawTankCityMap(
             glUniform1i(glGetUniformLocation(textureShader.Program, "isShield"), 0);
             DrawTexturedModelAt(pisoModel, textureShader, glm::vec3(wx, 0.0f, wz), pisoScale, rot0);
 
-            if (tile == 'H') continue; // Las hojas se dibujan al final (semitransparentes)
+            if (tile == 'H') continue;
 
             switch (tile)
             {
-                // Tiles sin modelo propio adicional (solo piso)
             case '.': case 'P': case 'T': case 'Y': case 'Z': case 'E': case 'C': case 'R':
                 break;
-
             case 'M':
                 DrawTexturedModelAt(metalModel, textureShader, glm::vec3(wx, 0.92f, wz), metalScale, rot0);
                 break;
@@ -1713,7 +1797,6 @@ void DrawTankCityMap(
                 DrawTexturedModelAt(adoquinModel, textureShader, glm::vec3(wx, 1.12f, wz), adoquinScale, rot0);
                 break;
             case 'W':
-                // Agua con efecto de ondulacion (via uniform waterTime)
                 glUniform1i(glGetUniformLocation(textureShader.Program, "isWater"), 1);
                 glUniform1f(glGetUniformLocation(textureShader.Program, "waterTime"), currentTime);
                 glUniform1i(glGetUniformLocation(textureShader.Program, "isLeaf"), 0);
@@ -1721,10 +1804,33 @@ void DrawTankCityMap(
                 DrawTexturedModelAt(aguaModel, textureShader, glm::vec3(wx, 0.02f, wz), aguaScale, rot0);
                 glUniform1i(glGetUniformLocation(textureShader.Program, "isWater"), 0);
                 break;
-
-            case 'G': // Aguila (base a proteger)
+            case 'F':
             {
-                // Base amarilla del aguila
+                const float flagAmplitude = 18.0f;
+                const float flagOmega = 3.5f;
+                float flagPhase = (float)x * 0.8f;
+                float rotZFlag = flagAmplitude * sinf(flagOmega * currentTime + flagPhase);
+
+                textureShader.Use();
+                glUniform1i(glGetUniformLocation(textureShader.Program, "isLeaf"), 0);
+                glUniform1f(glGetUniformLocation(textureShader.Program, "leafAlpha"), 0.0f);
+                glUniform1i(glGetUniformLocation(textureShader.Program, "isWater"), 0);
+                glUniform1i(glGetUniformLocation(textureShader.Program, "isShield"), 0);
+
+                glm::vec3 flagPos(wx, 0.90f, wz);
+                glm::vec3 flagScale(0.55f, 0.55f, 0.55f);
+                glm::mat4 mFlag = glm::translate(glm::mat4(1.0f), flagPos);
+                mFlag = glm::rotate(mFlag, glm::radians(rotZFlag), glm::vec3(0.0f, 0.0f, 1.0f));
+                mFlag = glm::scale(mFlag, flagScale);
+                glActiveTexture(GL_TEXTURE0);
+                glUniform1i(glGetUniformLocation(textureShader.Program, "texture_diffuse1"), 0);
+                glUniformMatrix4fv(glGetUniformLocation(textureShader.Program, "model"),
+                    1, GL_FALSE, glm::value_ptr(mFlag));
+                banderaModel.Draw(textureShader);
+                break;
+            }
+            case 'G':
+            {
                 cubeShader.Use();
                 DrawCube(cubeShader, VAO, cubeModelLoc,
                     glm::vec3(wx, 0.0f, wz), glm::vec3(2, 0.15f, 2), glm::vec3(0.65f, 0.55f, 0.20f));
@@ -1738,10 +1844,13 @@ void DrawTankCityMap(
                 eaglePos = glm::vec3(wx, 0.19f, wz);
 
                 if (eagleAlive)
-                    DrawTexturedModelAt(aguilaModel, textureShader, eaglePos, aguilaScale, rot0);
+                {
+                    float eaglePulse = GetEaglePulseScale(currentTime);
+                    glm::vec3 aguilaScalePulse = aguilaScale * eaglePulse;
+                    DrawTexturedModelAt(aguilaModel, textureShader, eaglePos, aguilaScalePulse, rot0);
+                }
                 else if (eagleExploding)
                 {
-                    // Animacion de explosion del aguila
                     glm::vec3 ePos = eaglePos; ePos.y = 0.90f;
                     if (eagleExplosionFrame == 0) DrawTexturedModelAt(explosion1Model, textureShader, ePos, expScale, rot0);
                     else if (eagleExplosionFrame == 1) DrawTexturedModelAt(explosion2Model, textureShader, ePos, expScale, rot0);
@@ -1767,24 +1876,32 @@ void DrawTankCityMap(
 
     if (playerState == PLAYER_SPAWNING)
     {
-        // Animacion de aparicion (dos frames alternados)
         if (spawnFrame == 0) DrawTexturedModelAt(generacion1Model, textureShader, animPos, genScale, rot0);
         else                 DrawTexturedModelAt(generacion2Model, textureShader, animPos, genScale, rot0);
     }
     else if (playerState == PLAYER_ALIVE && cameraMode != CAMERA_FIRST_PERSON)
     {
-        // El escudo del casco se renderiza con efecto especial
         if (cascoActive)
         {
             glUniform1i(glGetUniformLocation(textureShader.Program, "isShield"), 1);
             glUniform1f(glGetUniformLocation(textureShader.Program, "shieldTime"), currentTime);
         }
-        DrawTexturedModelAt(tanquePropioModel, textureShader, playerPos, tanquePropioScale, glm::vec3(0, playerRotY, 0));
+
+        glm::vec3 recoilScale = tanquePropioScale;
+        if (cannonRecoilActive)
+        {
+            float recoilFactor = GetCannonRecoilScaleZ(cannonRecoilTimer);
+            float squeeze = 1.0f - 0.06f * sinf(glm::pi<float>() * cannonRecoilTimer / CANNON_RECOIL_DURATION);
+            recoilScale.x = tanquePropioScale.x * squeeze;
+            recoilScale.y = tanquePropioScale.y * squeeze;
+            recoilScale.z = tanquePropioScale.z * recoilFactor;
+        }
+
+        DrawTexturedModelAt(tanquePropioModel, textureShader, playerPos, recoilScale, glm::vec3(0, playerRotY, 0));
         glUniform1i(glGetUniformLocation(textureShader.Program, "isShield"), 0);
     }
     else if (playerState == PLAYER_EXPLODING)
     {
-        // Animacion de explosion del jugador
         if (explosionFrame == 0) DrawTexturedModelAt(explosion1Model, textureShader, animPos, expScale, rot0);
         else if (explosionFrame == 1) DrawTexturedModelAt(explosion2Model, textureShader, animPos, expScale, rot0);
         else if (explosionFrame == 2) DrawTexturedModelAt(explosion3Model, textureShader, animPos, expScale, rot0);
@@ -1810,21 +1927,15 @@ void DrawTankCityMap(
         else if (enemies[i].state == ENEMY_ALIVE)
         {
             if (enemies[i].type == ENEMY_GRAY)
-            {
-                DrawTexturedModelAt(tanque2Model, textureShader,
-                    enemies[i].pos, tanque2Scale, glm::vec3(0, enemies[i].rotY, 0));
-            }
+                DrawTexturedModelAt(tanque2Model, textureShader, enemies[i].pos, tanque2Scale, glm::vec3(0, enemies[i].rotY, 0));
             else if (enemies[i].type == ENEMY_RED)
             {
-                // El tanque rojo parpadea entre dos modelos
                 if (enemies[i].flashOn)
-                    DrawTexturedModelAt(tanque4Model, textureShader,
-                        enemies[i].pos, tanque4Scale, glm::vec3(0, enemies[i].rotY, 0));
+                    DrawTexturedModelAt(tanque4Model, textureShader, enemies[i].pos, tanque4Scale, glm::vec3(0, enemies[i].rotY, 0));
                 else
-                    DrawTexturedModelAt(tanque2Model, textureShader,
-                        enemies[i].pos, tanque2Scale, glm::vec3(0, enemies[i].rotY, 0));
+                    DrawTexturedModelAt(tanque2Model, textureShader, enemies[i].pos, tanque2Scale, glm::vec3(0, enemies[i].rotY, 0));
             }
-            else // ENEMY_GREEN: cambia modelo segun HP restante
+            else
             {
                 if (enemies[i].hp >= 4)  DrawTexturedModelAt(tanque3Model, textureShader, enemies[i].pos, tanque3Scale, glm::vec3(0, enemies[i].rotY, 0));
                 else if (enemies[i].hp == 3)  DrawTexturedModelAt(tanquePropioModel, textureShader, enemies[i].pos, tanquePropioScale, glm::vec3(0, enemies[i].rotY, 0));
@@ -1842,7 +1953,7 @@ void DrawTankCityMap(
         }
     }
 
-    // ---- Tanque gris animado por keyframes ----
+    // ---- Tanque gris por keyframes ----
     if (grayTankVisible)
     {
         textureShader.Use();
@@ -1858,14 +1969,10 @@ void DrawTankCityMap(
             else                     DrawTexturedModelAt(generacion2Model, textureShader, grayAnimPos, genScale, rot0);
         }
         else
-        {
-            DrawTexturedModelAt(tanque2Model, textureShader,
-                grayAnimPos, tanque2Scale, glm::vec3(0, grayKFRotY, 0));
-        }
+            DrawTexturedModelAt(tanque2Model, textureShader, grayAnimPos, tanque2Scale, glm::vec3(0, grayKFRotY, 0));
     }
 
     // ---- Balas ----
-    // Bala primaria del jugador
     if (bulletState == BULLET_MOVING)
     {
         textureShader.Use();
@@ -1874,8 +1981,6 @@ void DrawTankCityMap(
         glUniform1i(glGetUniformLocation(textureShader.Program, "isShield"), 0);
         DrawTexturedModelAt(balaModel, textureShader, bulletPos, bulletScale, glm::vec3(0, bulletRotY, 0));
     }
-
-    // Bala secundaria (solo con poder maximo)
     if (bullet2State == BULLET_MOVING)
     {
         textureShader.Use();
@@ -1884,8 +1989,6 @@ void DrawTankCityMap(
         glUniform1i(glGetUniformLocation(textureShader.Program, "isShield"), 0);
         DrawTexturedModelAt(balaModel, textureShader, bullet2Pos, bulletScale, glm::vec3(0, bullet2RotY, 0));
     }
-
-    // Balas enemigas
     for (int i = 0; i < (int)enemyBullets.size(); i++)
     {
         if (enemyBullets[i].active)
@@ -1898,8 +2001,6 @@ void DrawTankCityMap(
                 enemyBullets[i].pos, enemyBulletScale, glm::vec3(0, enemyBullets[i].rotY, 0));
         }
     }
-
-    // Bala visual de la animacion por keyframes del tanque gris
     if (grayAnimBulletActive)
     {
         textureShader.Use();
@@ -1924,14 +2025,13 @@ void DrawTankCityMap(
         else                                   DrawTexturedModelAt(score300Model, textureShader, scorePos, scoreScale, scoreRot);
     }
 
-    // ---- Items coleccionables ----
+    // ---- Items ----
     DrawItems(textureShader, cascoModel, relojModel, palaModel,
         estrellaModel, granadaModel, vidaModel);
 
-    // ---- Hojas (semitransparentes, se dibujan al final para blending correcto) ----
-    glDepthMask(GL_FALSE); // Sin escritura a depth para no ocluir otros objetos
+    // ---- Hojas ----
+    glDepthMask(GL_FALSE);
     for (int z = 0; z < rows; z++)
-    {
         for (int x = 0; x < cols; x++)
         {
             if (mapa[z][x] != 'H') continue;
@@ -1945,10 +2045,8 @@ void DrawTankCityMap(
             glUniform1i(glGetUniformLocation(textureShader.Program, "isShield"), 0);
             DrawTexturedModelAt(hojasModel, textureShader, glm::vec3(wx, 0.90f, wz), hojasScale, rot0);
         }
-    }
     glDepthMask(GL_TRUE);
 
-    // Resetear flags al salir
     textureShader.Use();
     glUniform1i(glGetUniformLocation(textureShader.Program, "isLeaf"), 0);
     glUniform1f(glGetUniformLocation(textureShader.Program, "leafAlpha"), 0.0f);
@@ -1959,8 +2057,6 @@ void DrawTankCityMap(
 // ============================================================
 // HELPERS DE DIBUJADO
 // ============================================================
-
-// Dibuja un cubo unitario con color solido y transformacion TRS
 void DrawCube(Shader& shader, GLuint VAO, GLint modelLoc,
     const glm::vec3& p, const glm::vec3& s, const glm::vec3& c)
 {
@@ -1974,7 +2070,6 @@ void DrawCube(Shader& shader, GLuint VAO, GLint modelLoc,
     glBindVertexArray(0);
 }
 
-// Dibuja un modelo 3D con color uniforme (sin textura)
 void DrawModelAt(Model& model3D, Shader& shader,
     const glm::vec3& p, const glm::vec3& s, const glm::vec3& r, const glm::vec3& c)
 {
@@ -1990,7 +2085,6 @@ void DrawModelAt(Model& model3D, Shader& shader,
     model3D.Draw(shader);
 }
 
-// Dibuja un modelo 3D usando su textura original
 void DrawTexturedModelAt(Model& model3D, Shader& shader,
     const glm::vec3& p, const glm::vec3& s, const glm::vec3& r)
 {
@@ -2006,7 +2100,6 @@ void DrawTexturedModelAt(Model& model3D, Shader& shader,
     model3D.Draw(shader);
 }
 
-// Dibuja un modelo 3D para el pase de sombras (solo calcula posicion)
 void DrawTexturedModelAtDepth(Model& model3D, Shader& ds,
     const glm::vec3& p, const glm::vec3& s, const glm::vec3& r)
 {
@@ -2021,10 +2114,8 @@ void DrawTexturedModelAtDepth(Model& model3D, Shader& ds,
 }
 
 // ============================================================
-// INICIALIZACION DEL MAPA Y JUGADOR
+// INICIALIZACION
 // ============================================================
-
-// Busca la 'P' en el mapa y situa al jugador en esa posicion
 void InitPlayerFromMap()
 {
     int rows = (int)mapa.size(), cols = (int)mapa[0].size();
@@ -2037,37 +2128,32 @@ void InitPlayerFromMap()
                 playerReady = true;
                 return;
             }
-    // Posicion de respaldo si no hay 'P' en el mapa
     playerPos = glm::vec3(22.0f, PLAYER_Y, 23.0f);
     playerReady = true;
 }
 
-// Devuelve el vector de avance del tanque segun su rotacion actual
 glm::vec3 GetTankForward()
 {
     float rad = glm::radians(playerRotY);
     return glm::normalize(glm::vec3(-cos(rad), 0.0f, sin(rad)));
 }
 
-// Devuelve true si el tile es solido (bloquea movimiento)
 bool IsSolidTile(char tile)
 {
     return tile == 'M' || tile == 'B' || tile == 'A' || tile == 'W' ||
         tile == 'G' || tile == 'E' || tile == 'T' || tile == 'Y' || tile == 'Z';
 }
 
-// Obtiene el tile del mapa en una posicion de mundo
 char GetTileFromWorld(float worldX, float worldZ)
 {
     int rows = (int)mapa.size(), cols = (int)mapa[0].size();
     float offsetX = (cols * TILE) / 2.0f, offsetZ = (rows * TILE) / 2.0f;
     int x = (int)floor((worldX + offsetX) / TILE);
     int z = (int)floor((worldZ + offsetZ) / TILE);
-    if (x < 0 || x >= cols || z < 0 || z >= rows) return 'M'; // Fuera del mapa = metal
+    if (x < 0 || x >= cols || z < 0 || z >= rows) return 'M';
     return mapa[z][x];
 }
 
-// Verifica si una posicion esta bloqueada para el jugador (radio de 4 puntos)
 bool IsBlockedPosition(const glm::vec3& pos)
 {
     float r = playerCollisionRadius;
@@ -2081,8 +2167,6 @@ bool IsBlockedPosition(const glm::vec3& pos)
 // ============================================================
 // DISPARO DEL JUGADOR
 // ============================================================
-// Dispara una bala en la direccion actual del tanque.
-// Si maxPower esta activo y la bala primaria esta en uso, dispara la secundaria.
 void ShootBullet()
 {
     if (playerState != PLAYER_ALIVE) return;
@@ -2095,10 +2179,11 @@ void ShootBullet()
         bulletPos = playerPos + bulletDir * bulletSpawnDistance;
         bulletPos.y = bulletY;
         bulletState = BULLET_MOVING;
+        cannonRecoilActive = true;
+        cannonRecoilTimer = 0.0f;
         return;
     }
 
-    // Segunda bala disponible solo con poder maximo
     if (maxPower && bullet2State == BULLET_OFF)
     {
         bullet2Dir = dir;
@@ -2106,22 +2191,20 @@ void ShootBullet()
         bullet2Pos = playerPos + bullet2Dir * bulletSpawnDistance;
         bullet2Pos.y = bulletY;
         bullet2State = BULLET_MOVING;
+        cannonRecoilActive = true;
+        cannonRecoilTimer = 0.0f;
     }
 }
 
-// Actualiza una bala del jugador: movimiento, colisiones con enemigos y tiles
 void UpdateOnePlayerBullet(BulletState& state, glm::vec3& pos, glm::vec3& dir)
 {
     if (state != BULLET_MOVING) return;
-
     pos += dir * bulletSpeed * deltaTime;
 
-    // Colision con enemigos
     for (int i = 0; i < (int)enemies.size(); i++)
     {
         if (enemies[i].state != ENEMY_ALIVE) continue;
-        float dx = pos.x - enemies[i].pos.x;
-        float dz = pos.z - enemies[i].pos.z;
+        float dx = pos.x - enemies[i].pos.x, dz = pos.z - enemies[i].pos.z;
         if (sqrt(dx * dx + dz * dz) <= enemyBulletHitRadius)
         {
             DamageEnemy(i);
@@ -2130,7 +2213,6 @@ void UpdateOnePlayerBullet(BulletState& state, glm::vec3& pos, glm::vec3& dir)
         }
     }
 
-    // Colision con tiles del mapa
     int rows = (int)mapa.size(), cols = (int)mapa[0].size();
     float offsetX = (cols * TILE) / 2.0f, offsetZ = (rows * TILE) / 2.0f;
     int x = (int)floor((pos.x + offsetX) / TILE);
@@ -2138,29 +2220,20 @@ void UpdateOnePlayerBullet(BulletState& state, glm::vec3& pos, glm::vec3& dir)
     if (x < 0 || x >= cols || z < 0 || z >= rows) { state = BULLET_OFF; return; }
 
     char tile = mapa[z][x];
-    if (tile == '.' || tile == 'H' || tile == 'W') return; // Sin colision
-    if (tile == 'B') { mapa[z][x] = '.';  state = BULLET_OFF; return; } // Destruye ladrillo
+    if (tile == '.' || tile == 'H' || tile == 'W') return;
+    if (tile == 'B') { mapa[z][x] = '.';  state = BULLET_OFF; return; }
     if (tile == 'A')
     {
-        // El adoquin necesita 2 impactos
         adoquinHP[z][x]++;
         if (adoquinHP[z][x] >= 2) { mapa[z][x] = '.'; adoquinHP[z][x] = 0; }
-        state = BULLET_OFF;
-        return;
+        state = BULLET_OFF; return;
     }
-    if (tile == 'M')
-    {
-        // El metal solo se destruye con poder maximo
-        if (maxPower) mapa[z][x] = '.';
-        state = BULLET_OFF;
-        return;
-    }
-    if (tile == 'G') { TriggerEagleExplosion(); state = BULLET_OFF; return; } // Destruye el aguila
-    if (tile == 'C' || tile == 'R') return; // Caja/barril no bloquean la bala
+    if (tile == 'M') { if (maxPower) mapa[z][x] = '.'; state = BULLET_OFF; return; }
+    if (tile == 'G') { TriggerEagleExplosion(); state = BULLET_OFF; return; }
+    if (tile == 'C' || tile == 'R') return;
     if (tile == 'T' || tile == 'Y' || tile == 'Z' || tile == 'E') { state = BULLET_OFF; return; }
 }
 
-// Llama a la actualizacion de ambas balas del jugador
 void UpdateBullet()
 {
     UpdateOnePlayerBullet(bulletState, bulletPos, bulletDir);
@@ -2170,12 +2243,8 @@ void UpdateBullet()
 // ============================================================
 // SISTEMA DE ENEMIGOS
 // ============================================================
-
-// Inicializa el sistema de enemigos: limpia el mapa de tiles de spawn
-// y calcula tres puntos de aparicion en la parte superior del mapa
 void InitEnemySystem()
 {
-    // Limpiar tiles de posicion inicial de enemigos del mapa
     for (int z = 0; z < (int)mapa.size(); z++)
         for (int x = 0; x < (int)mapa[z].size(); x++)
             if (mapa[z][x] == 'T' || mapa[z][x] == 'Y' ||
@@ -2186,10 +2255,9 @@ void InitEnemySystem()
     float offsetX = (cols * TILE) / 2.0f, offsetZ = (rows * TILE) / 2.0f;
     enemySpawnPoints.clear();
 
-    // Buscar un punto libre en cada tercio horizontal del mapa (parte superior)
     int ranges[3][2] = {
-        {1,           cols / 3},
-        {cols / 3,   (2 * cols) / 3},
+        {1, cols / 3},
+        {cols / 3, (2 * cols) / 3},
         {(2 * cols) / 3, cols - 1}
     };
     for (int r = 0; r < 3; r++)
@@ -2202,15 +2270,12 @@ void InitEnemySystem()
                     enemySpawnPoints.push_back(glm::vec3(
                         (x * TILE) - offsetX + TILE / 2.0f, PLAYER_Y,
                         (z * TILE) - offsetZ + TILE / 2.0f));
-                    found = true;
-                    break;
+                    found = true; break;
                 }
     }
-    // Punto de respaldo si no se encontraron posiciones
     while (enemySpawnPoints.size() < 3)
         enemySpawnPoints.push_back(glm::vec3(0.0f, PLAYER_Y, -24.0f));
 
-    // Inicializar todos los slots de enemigos como inactivos
     for (int i = 0; i < MAX_ACTIVE_ENEMIES; i++)
     {
         enemies[i].state = ENEMY_INACTIVE;
@@ -2227,7 +2292,6 @@ void InitEnemySystem()
     }
 }
 
-// Cuenta cuantos enemigos estan activos (spawning, alive o exploding)
 int CountActiveEnemies()
 {
     int c = 0;
@@ -2236,10 +2300,8 @@ int CountActiveEnemies()
     return c;
 }
 
-// Elige el tipo de enemigo a spawnear segun la logica del nivel
 int ChooseEnemyTypeForLevel()
 {
-    // Garantizar al menos un enemigo verde por nivel
     if (!greenSpawnedThisLevel && enemiesRemainingToSpawn <= 3) return ENEMY_GREEN;
     int r = rand() % 100;
     if (r < 50) return ENEMY_GRAY;
@@ -2247,29 +2309,25 @@ int ChooseEnemyTypeForLevel()
     return ENEMY_GREEN;
 }
 
-// Velocidad de movimiento segun tipo de enemigo
 float GetEnemySpeed(int type)
 {
-    if (type == ENEMY_RED)   return 3.4f; // El mas rapido
-    if (type == ENEMY_GREEN) return 1.9f; // El mas lento (pero mas resistente)
-    return 2.4f;                          // ENEMY_GRAY: velocidad media
+    if (type == ENEMY_RED)   return 3.4f;
+    if (type == ENEMY_GREEN) return 1.9f;
+    return 2.4f;
 }
 
-// HP inicial segun tipo de enemigo
 int GetEnemyHP(int type)
 {
-    if (type == ENEMY_GREEN) return 4; // Necesita 4 impactos
-    return 1;                          // Gris y rojo mueren de 1 impacto
+    if (type == ENEMY_GREEN) return 4;
+    return 1;
 }
 
-// Calcula el vector de avance de un enemigo desde su angulo de rotacion
 glm::vec3 GetForwardFromRot(float rotY)
 {
     float rad = glm::radians(rotY);
     return glm::normalize(glm::vec3(-cos(rad), 0.0f, sin(rad)));
 }
 
-// Comprueba si una posicion colisiona con algun enemigo activo
 bool CollidesWithAnyEnemy(const glm::vec3& pos, int ignoreIndex)
 {
     const float minDist = 1.45f;
@@ -2283,7 +2341,6 @@ bool CollidesWithAnyEnemy(const glm::vec3& pos, int ignoreIndex)
     return false;
 }
 
-// Comprueba si una posicion colisiona con el jugador
 bool CollidesWithPlayer(const glm::vec3& pos)
 {
     if (playerState != PLAYER_ALIVE) return false;
@@ -2291,7 +2348,6 @@ bool CollidesWithPlayer(const glm::vec3& pos)
     return sqrt(dx * dx + dz * dz) < 1.45f;
 }
 
-// Verifica si una posicion esta bloqueada para los enemigos
 bool IsBlockedPositionEnemy(const glm::vec3& pos)
 {
     float r = enemyCollisionRadius;
@@ -2302,7 +2358,10 @@ bool IsBlockedPositionEnemy(const glm::vec3& pos)
         IsSolidTile(GetTileFromWorld(pos.x + r, pos.z));
 }
 
-// Aplica danio a un enemigo; si muere, activa explosion y suma puntos
+// ============================================================
+// MODIFICADO: DamageEnemy llama SpawnAllItemsFirstKill
+// en el primer kill independientemente del tipo de enemigo.
+// ============================================================
 void DamageEnemy(int index)
 {
     if (index < 0 || index >= (int)enemies.size()) return;
@@ -2315,23 +2374,24 @@ void DamageEnemy(int index)
         score += points;
         AddScorePopup(enemies[index].pos, points);
 
-        if (enemies[index].type == ENEMY_GRAY) grayDestroyed++;
-        else if (enemies[index].type == ENEMY_RED) { redDestroyed++;  SpawnRandomItemAt(enemies[index].pos); }
-        else                                         greenDestroyed++;
+        if (enemies[index].type == ENEMY_GRAY)       grayDestroyed++;
+        else if (enemies[index].type == ENEMY_RED) { redDestroyed++;   SpawnRandomItemAt(enemies[index].pos); }
+        else                                          greenDestroyed++;
 
         enemies[index].state = ENEMY_EXPLODING;
         enemies[index].timer = 0.0f;
         enemies[index].frame = 0;
         enemiesDestroyed++;
+
+        // ---- NUEVO: Al primer kill de cualquier tipo spawnea todos los items ----
+        SpawnAllItemsFirstKill();
     }
 }
 
-// Actualiza toda la logica de enemigos: spawn, movimiento, disparo
 void UpdateEnemies()
 {
-    if (relojActive) return; // El reloj congela a los enemigos
+    if (relojActive) return;
 
-    // Intentar spawnear un nuevo enemigo si hay cupo
     enemySpawnTimer += deltaTime;
     if (enemySpawnTimer >= enemySpawnInterval &&
         enemiesRemainingToSpawn > 0 &&
@@ -2345,7 +2405,6 @@ void UpdateEnemies()
             int type = ChooseEnemyTypeForLevel();
             if (type == ENEMY_GREEN) greenSpawnedThisLevel = true;
 
-            // Elegir punto de spawn sin colision
             int spawnIndex = rand() % (int)enemySpawnPoints.size();
             glm::vec3 spawnPos = enemySpawnPoints[spawnIndex];
             for (int tries = 0; tries < 8; tries++)
@@ -2354,9 +2413,7 @@ void UpdateEnemies()
                 glm::vec3 tp = enemySpawnPoints[ti];
                 if (!CollidesWithAnyEnemy(tp, i) && !CollidesWithPlayer(tp))
                 {
-                    spawnIndex = ti;
-                    spawnPos = tp;
-                    break;
+                    spawnIndex = ti; spawnPos = tp; break;
                 }
             }
 
@@ -2376,101 +2433,68 @@ void UpdateEnemies()
         }
     }
 
-    // Actualizar cada enemigo individualmente
     for (int i = 0; i < (int)enemies.size(); i++)
     {
         if (enemies[i].state == ENEMY_INACTIVE) continue;
 
         if (enemies[i].state == ENEMY_SPAWNING)
         {
-            // Avanzar frame de aparicion
             enemies[i].timer += deltaTime;
             if (enemies[i].timer >= spawnFrameTime)
             {
                 enemies[i].timer = 0.0f;
                 enemies[i].frame++;
-                if (enemies[i].frame > 1)
-                {
-                    enemies[i].frame = 0;
-                    enemies[i].state = ENEMY_ALIVE;
-                }
+                if (enemies[i].frame > 1) { enemies[i].frame = 0; enemies[i].state = ENEMY_ALIVE; }
             }
         }
         else if (enemies[i].state == ENEMY_ALIVE)
         {
             enemies[i].turnTimer += deltaTime;
 
-            // Parpadeo del tanque rojo
             if (enemies[i].type == ENEMY_RED)
             {
                 enemies[i].flashTimer += deltaTime;
-                if (enemies[i].flashTimer >= 0.25f)
-                {
-                    enemies[i].flashTimer = 0.0f;
-                    enemies[i].flashOn = !enemies[i].flashOn;
-                }
+                if (enemies[i].flashTimer >= 0.25f) { enemies[i].flashTimer = 0.0f; enemies[i].flashOn = !enemies[i].flashOn; }
             }
 
-            // Movimiento hacia adelante; girar si hay obstaculo
             glm::vec3 fwd = GetForwardFromRot(enemies[i].rotY);
             glm::vec3 newPos = enemies[i].pos + fwd * GetEnemySpeed(enemies[i].type) * deltaTime;
             newPos.y = PLAYER_Y;
 
-            if (!IsBlockedPositionEnemy(newPos) &&
-                !CollidesWithAnyEnemy(newPos, i) &&
-                !CollidesWithPlayer(newPos))
+            if (!IsBlockedPositionEnemy(newPos) && !CollidesWithAnyEnemy(newPos, i) && !CollidesWithPlayer(newPos))
                 enemies[i].pos = newPos;
             else
             {
-                // Giro aleatorio de 90 grados al chocar
                 enemies[i].rotY = (rand() % 4) * 90.0f;
                 enemies[i].turnTimer = 0.0f;
             }
 
-            // Colision directa con el jugador = explosion del jugador
             if (playerState == PLAYER_ALIVE)
             {
-                float dx = enemies[i].pos.x - playerPos.x;
-                float dz = enemies[i].pos.z - playerPos.z;
+                float dx = enemies[i].pos.x - playerPos.x, dz = enemies[i].pos.z - playerPos.z;
                 if (sqrt(dx * dx + dz * dz) <= 1.25f) TriggerPlayerExplosion();
             }
 
-            // Disparar periodicamente
             enemies[i].shootTimer += deltaTime;
             float fireRate = 2.8f;
             if (enemies[i].type == ENEMY_RED)   fireRate = 2.2f;
             if (enemies[i].type == ENEMY_GREEN)  fireRate = 2.5f;
-            if (enemies[i].shootTimer >= fireRate)
-            {
-                EnemyShoot(i);
-                enemies[i].shootTimer = 0.0f;
-            }
+            if (enemies[i].shootTimer >= fireRate) { EnemyShoot(i); enemies[i].shootTimer = 0.0f; }
 
-            // Giro aleatorio periodico
-            if (enemies[i].turnTimer >= 3.0f)
-            {
-                enemies[i].rotY = (rand() % 4) * 90.0f;
-                enemies[i].turnTimer = 0.0f;
-            }
+            if (enemies[i].turnTimer >= 3.0f) { enemies[i].rotY = (rand() % 4) * 90.0f; enemies[i].turnTimer = 0.0f; }
         }
         else if (enemies[i].state == ENEMY_EXPLODING)
         {
-            // Avanzar frame de explosion
             enemies[i].timer += deltaTime;
             if (enemies[i].timer >= explosionFrameTime)
             {
                 enemies[i].timer = 0.0f;
                 enemies[i].frame++;
-                if (enemies[i].frame > 4)
-                {
-                    enemies[i].state = ENEMY_INACTIVE;
-                    enemies[i].frame = 0;
-                }
+                if (enemies[i].frame > 4) { enemies[i].state = ENEMY_INACTIVE; enemies[i].frame = 0; }
             }
         }
     }
 
-    // Condicion de victoria: todos los enemigos eliminados
     if (enemiesRemainingToSpawn <= 0 && CountActiveEnemies() == 0)
     {
         gameScreen = SCREEN_WIN;
@@ -2480,18 +2504,15 @@ void UpdateEnemies()
     }
 }
 
-// Puntos otorgados al destruir cada tipo de enemigo
 int EnemyPoints(int type)
 {
     if (type == ENEMY_RED)   return 200;
     if (type == ENEMY_GREEN) return 300;
-    return 100; // ENEMY_GRAY
+    return 100;
 }
 
-// Agrega un popup de puntuacion en la posicion del enemigo destruido
 void AddScorePopup(const glm::vec3& pos, int points)
 {
-    // Buscar slot libre; si no hay, sobreescribir el primero
     for (int i = 0; i < (int)scorePopups.size(); i++)
         if (!scorePopups[i].active)
         {
@@ -2501,7 +2522,6 @@ void AddScorePopup(const glm::vec3& pos, int points)
     scorePopups[0] = { true, pos, points, 0.0f, 0.75f };
 }
 
-// Activa la explosion del jugador (pierde una vida)
 void TriggerPlayerExplosion()
 {
     if (cascoActive || playerState != PLAYER_ALIVE) return;
@@ -2511,10 +2531,11 @@ void TriggerPlayerExplosion()
     explosionFrame = 0;
     bulletState = BULLET_OFF;
     bullet2State = BULLET_OFF;
+    cannonRecoilActive = false;
+    cannonRecoilTimer = 0.0f;
     for (int i = 0; i < (int)enemyBullets.size(); i++) enemyBullets[i].active = false;
 }
 
-// Activa la explosion del aguila (derrota inmediata)
 void TriggerEagleExplosion()
 {
     if (!eagleAlive || eagleExploding) return;
@@ -2528,54 +2549,29 @@ void TriggerEagleExplosion()
 }
 
 // ============================================================
-// ANIMACION POR KEYFRAMES: TANQUE GRIS ESPECIAL
+// KEYFRAMES: TANQUE GRIS ESPECIAL
 // ============================================================
-
-// Obtiene la posicion real del aguila desde el mapa.
 glm::vec3 GetEaglePositionFromMap()
 {
-    int rows = (int)mapa.size();
-    int cols = (int)mapa[0].size();
-    float ox = (cols * TILE) / 2.0f;
-    float oz = (rows * TILE) / 2.0f;
-
+    int rows = (int)mapa.size(), cols = (int)mapa[0].size();
+    float ox = (cols * TILE) / 2.0f, oz = (rows * TILE) / 2.0f;
     for (int z = 0; z < rows; z++)
-    {
         for (int x = 0; x < cols; x++)
-        {
             if (mapa[z][x] == 'G')
-            {
-                float wx = (x * TILE) - ox + TILE / 2.0f;
-                float wz = (z * TILE) - oz + TILE / 2.0f;
-                return glm::vec3(wx, 0.19f, wz);
-            }
-        }
-    }
-
+                return glm::vec3((x * TILE) - ox + TILE / 2.0f, 0.19f, (z * TILE) - oz + TILE / 2.0f);
     return eaglePos;
 }
 
 void SaveGrayTankFrame(float x, float y, float z, float rotY)
 {
     if (grayFrameIndex >= MAX_GRAY_FRAMES) return;
-
-    GrayKeyFrame[grayFrameIndex].posX = x;
-    GrayKeyFrame[grayFrameIndex].posY = y;
-    GrayKeyFrame[grayFrameIndex].posZ = z;
-    GrayKeyFrame[grayFrameIndex].rotY = rotY;
-
-    GrayKeyFrame[grayFrameIndex].incX = 0.0f;
-    GrayKeyFrame[grayFrameIndex].incY = 0.0f;
-    GrayKeyFrame[grayFrameIndex].incZ = 0.0f;
-    GrayKeyFrame[grayFrameIndex].rotYInc = 0.0f;
-
+    GrayKeyFrame[grayFrameIndex] = { x, y, z, rotY, 0, 0, 0, 0 };
     grayFrameIndex++;
 }
 
 void ResetGrayTankElements()
 {
     if (grayFrameIndex <= 0) return;
-
     grayKFPosX = GrayKeyFrame[0].posX;
     grayKFPosY = GrayKeyFrame[0].posY;
     grayKFPosZ = GrayKeyFrame[0].posZ;
@@ -2585,95 +2581,54 @@ void ResetGrayTankElements()
 void GrayTankInterpolation()
 {
     if (grayPlayIndex < 0 || grayPlayIndex >= grayFrameIndex - 1) return;
-
-    GrayKeyFrame[grayPlayIndex].incX =
-        (GrayKeyFrame[grayPlayIndex + 1].posX - GrayKeyFrame[grayPlayIndex].posX) / gray_i_max_steps;
-    GrayKeyFrame[grayPlayIndex].incY =
-        (GrayKeyFrame[grayPlayIndex + 1].posY - GrayKeyFrame[grayPlayIndex].posY) / gray_i_max_steps;
-    GrayKeyFrame[grayPlayIndex].incZ =
-        (GrayKeyFrame[grayPlayIndex + 1].posZ - GrayKeyFrame[grayPlayIndex].posZ) / gray_i_max_steps;
-    GrayKeyFrame[grayPlayIndex].rotYInc =
-        (GrayKeyFrame[grayPlayIndex + 1].rotY - GrayKeyFrame[grayPlayIndex].rotY) / gray_i_max_steps;
+    GrayKeyFrame[grayPlayIndex].incX = (GrayKeyFrame[grayPlayIndex + 1].posX - GrayKeyFrame[grayPlayIndex].posX) / gray_i_max_steps;
+    GrayKeyFrame[grayPlayIndex].incY = (GrayKeyFrame[grayPlayIndex + 1].posY - GrayKeyFrame[grayPlayIndex].posY) / gray_i_max_steps;
+    GrayKeyFrame[grayPlayIndex].incZ = (GrayKeyFrame[grayPlayIndex + 1].posZ - GrayKeyFrame[grayPlayIndex].posZ) / gray_i_max_steps;
+    GrayKeyFrame[grayPlayIndex].rotYInc = (GrayKeyFrame[grayPlayIndex + 1].rotY - GrayKeyFrame[grayPlayIndex].rotY) / gray_i_max_steps;
 }
 
 void ResetGrayTankKeyFrameAnimation()
 {
-    grayPlay = false;
-    grayTankVisible = false;
-    grayShootingPhase = false;
-    graySpawnPhase = false;
-    grayFrameIndex = 0;
-    grayPlayIndex = 0;
-    gray_i_curr_steps = 0;
-    grayShotsDone = 0;
-    grayShotTimer = 0.0f;
-    graySpawnTimer = 0.0f;
-    graySpawnTotalTimer = 0.0f;
-    graySpawnFrame = 0;
-    grayKFPosX = 0.0f;
-    grayKFPosY = PLAYER_Y;
-    grayKFPosZ = 0.0f;
-    grayKFRotY = 180.0f;
-    grayAnimBulletActive = false;
-    grayAnimBulletTimer = 0.0f;
-    grayAnimBulletPos = glm::vec3(0.0f);
-    grayAnimBulletDir = glm::vec3(0.0f);
-    grayAnimBulletRotY = 0.0f;
+    grayPlay = false; grayTankVisible = false; grayShootingPhase = false; graySpawnPhase = false;
+    grayFrameIndex = 0; grayPlayIndex = 0; gray_i_curr_steps = 0;
+    grayShotsDone = 0; grayShotTimer = 0.0f;
+    graySpawnTimer = 0.0f; graySpawnTotalTimer = 0.0f; graySpawnFrame = 0;
+    grayKFPosX = 0.0f; grayKFPosY = PLAYER_Y; grayKFPosZ = 0.0f; grayKFRotY = 180.0f;
+    grayAnimBulletActive = false; grayAnimBulletTimer = 0.0f;
+    grayAnimBulletPos = glm::vec3(0); grayAnimBulletDir = glm::vec3(0); grayAnimBulletRotY = 0;
 }
 
 void InitGrayTankKeyFrames()
 {
     grayFrameIndex = 0;
-
-    // Recorrido sencillo y seguro:
-    // sale desde una zona central libre, avanza por el pasillo superior,
-    // gira hacia el pasillo derecho y se detiene antes del borde metalico.
-    // Asi no atraviesa ladrillos, metal, agua ni la base.
-    glm::vec3 p0 = TileToWorld(16, 11); // zona central libre
-    glm::vec3 p1 = TileToWorld(27, 11); // pasillo derecho superior
-    glm::vec3 p2 = TileToWorld(27, 23); // pasillo derecho, antes del borde inferior
-
-    p0.y = PLAYER_Y;
-    p1.y = PLAYER_Y;
-    p2.y = PLAYER_Y;
-
-    SaveGrayTankFrame(p0.x, p0.y, p0.z, 180.0f); // avanza a la derecha
-    SaveGrayTankFrame(p1.x, p1.y, p1.z, 90.0f);  // gira hacia abajo
-    SaveGrayTankFrame(p2.x, p2.y, p2.z, 90.0f);  // queda apuntando hacia abajo para disparar
+    glm::vec3 p0 = TileToWorld(16, 11); p0.y = PLAYER_Y;
+    glm::vec3 p1 = TileToWorld(27, 11); p1.y = PLAYER_Y;
+    glm::vec3 p2 = TileToWorld(27, 23); p2.y = PLAYER_Y;
+    SaveGrayTankFrame(p0.x, p0.y, p0.z, 180.0f);
+    SaveGrayTankFrame(p1.x, p1.y, p1.z, 90.0f);
+    SaveGrayTankFrame(p2.x, p2.y, p2.z, 90.0f);
 }
 
 void PlayGrayTankKeyFrameAnimation()
 {
     InitGrayTankKeyFrames();
-
     if (grayFrameIndex > 1)
     {
         ResetGrayTankElements();
-        grayPlayIndex = 0;
-        gray_i_curr_steps = 0;
+        grayPlayIndex = 0; gray_i_curr_steps = 0;
         GrayTankInterpolation();
-
-        grayTankVisible = true;
-        graySpawnPhase = true;
-        grayPlay = false;
-        grayShootingPhase = false;
-        graySpawnTimer = 0.0f;
-        graySpawnTotalTimer = 0.0f;
-        graySpawnFrame = 0;
-        grayShotsDone = 0;
-        grayShotTimer = 0.0f;
-
-        std::cout << "[KEYFRAMES] Tanque gris generado. Recorre pasillo derecho y dispara dos veces.\n";
+        grayTankVisible = true; graySpawnPhase = true;
+        grayPlay = false; grayShootingPhase = false;
+        graySpawnTimer = 0.0f; graySpawnTotalTimer = 0.0f; graySpawnFrame = 0;
+        grayShotsDone = 0; grayShotTimer = 0.0f;
+        std::cout << "[KEYFRAMES] Tanque gris generado.\n";
     }
 }
 
 void GrayTankShootAtEagle()
 {
-    // Aunque se conserva el nombre para no mover prototipos,
-    // ahora el disparo es solo visual: dura 1 segundo y no destruye la base.
     glm::vec3 currentPos(grayKFPosX, grayKFPosY, grayKFPosZ);
     glm::vec3 dir = GetForwardFromRot(grayKFRotY);
-
     grayAnimBulletActive = true;
     grayAnimBulletDir = dir;
     grayAnimBulletPos = currentPos + dir * 1.25f;
@@ -2688,28 +2643,19 @@ void UpdateGrayTankKeyFrameAnimation()
     {
         grayAnimBulletTimer += deltaTime;
         grayAnimBulletPos += grayAnimBulletDir * grayAnimBulletSpeed * deltaTime;
-        if (grayAnimBulletTimer >= grayAnimBulletDuration)
-            grayAnimBulletActive = false;
+        if (grayAnimBulletTimer >= grayAnimBulletDuration) grayAnimBulletActive = false;
     }
 
     if (!grayTankVisible) return;
 
     if (graySpawnPhase)
     {
-        graySpawnTimer += deltaTime;
-        graySpawnTotalTimer += deltaTime;
-        if (graySpawnTimer >= graySpawnFrameTime)
-        {
-            graySpawnTimer = 0.0f;
-            graySpawnFrame = 1 - graySpawnFrame;
-        }
-
+        graySpawnTimer += deltaTime; graySpawnTotalTimer += deltaTime;
+        if (graySpawnTimer >= graySpawnFrameTime) { graySpawnTimer = 0.0f; graySpawnFrame = 1 - graySpawnFrame; }
         if (graySpawnTotalTimer >= graySpawnDuration)
         {
-            graySpawnPhase = false;
-            grayPlay = true;
-            grayPlayIndex = 0;
-            gray_i_curr_steps = 0;
+            graySpawnPhase = false; grayPlay = true;
+            grayPlayIndex = 0; gray_i_curr_steps = 0;
             GrayTankInterpolation();
         }
         return;
@@ -2720,18 +2666,8 @@ void UpdateGrayTankKeyFrameAnimation()
         if (gray_i_curr_steps >= gray_i_max_steps)
         {
             grayPlayIndex++;
-
-            if (grayPlayIndex > grayFrameIndex - 2)
-            {
-                grayPlay = false;
-                grayShootingPhase = true;
-                grayShotTimer = 0.0f;
-            }
-            else
-            {
-                gray_i_curr_steps = 0;
-                GrayTankInterpolation();
-            }
+            if (grayPlayIndex > grayFrameIndex - 2) { grayPlay = false; grayShootingPhase = true; grayShotTimer = 0.0f; }
+            else { gray_i_curr_steps = 0; GrayTankInterpolation(); }
         }
         else
         {
@@ -2746,74 +2682,47 @@ void UpdateGrayTankKeyFrameAnimation()
     if (grayShootingPhase)
     {
         grayShotTimer += deltaTime;
-
         if (grayShotTimer >= grayShotDelay && grayShotsDone < 2)
         {
             GrayTankShootAtEagle();
             grayShotsDone++;
             grayShotTimer = 0.0f;
-            std::cout << "[KEYFRAMES] Tanque gris dispara bala visual (" << grayShotsDone << "/2).\n";
+            std::cout << "[KEYFRAMES] Tanque gris dispara (" << grayShotsDone << "/2).\n";
         }
-
-        if (grayShotsDone >= 2)
-        {
-            grayShootingPhase = false;
-            grayTankVisible = false;
-            std::cout << "[KEYFRAMES] Animacion del tanque gris terminada.\n";
-        }
+        if (grayShotsDone >= 2) { grayShootingPhase = false; grayTankVisible = false; std::cout << "[KEYFRAMES] Animacion terminada.\n"; }
     }
 }
 
-// Reinicia el juego al estado inicial completo
+// ============================================================
+// RESET DEL JUEGO
+// ============================================================
 void ResetGame()
 {
-    eagleAlive = true;
-    eagleExploding = false;
-    eagleExplosionTimer = 0.0f;
-    eagleExplosionFrame = 0;
-
-    mapa = mapaOriginal; // Restaurar el mapa original
-
-    playerState = PLAYER_OFF;
-    playerLives = PLAYER_MAX_LIVES;
-    playerAnimTimer = 0.0f;
-    spawnFrame = 0;
-    explosionFrame = 0;
-    bulletState = BULLET_OFF;
-    bullet2State = BULLET_OFF;
+    eagleAlive = true; eagleExploding = false; eagleExplosionTimer = 0.0f; eagleExplosionFrame = 0;
+    mapa = mapaOriginal;
+    playerState = PLAYER_OFF; playerLives = PLAYER_MAX_LIVES;
+    playerAnimTimer = 0.0f; spawnFrame = 0; explosionFrame = 0;
+    bulletState = BULLET_OFF; bullet2State = BULLET_OFF;
+    cannonRecoilActive = false; cannonRecoilTimer = 0.0f;
     InitPlayerFromMap();
-
     for (int i = 0; i < (int)enemyBullets.size(); i++) enemyBullets[i].active = false;
     for (int i = 0; i < (int)scorePopups.size(); i++) scorePopups[i].active = false;
-
-    currentLevel = 1;
-    enemiesRemainingToSpawn = 10;
-    greenSpawnedThisLevel = false;
-    enemiesDestroyed = 0;
-    enemySpawnTimer = 0.0f;
-    grayDestroyed = 0;
-    redDestroyed = 0;
-    greenDestroyed = 0;
-    score = 0;
-
+    currentLevel = 1; enemiesRemainingToSpawn = 10; greenSpawnedThisLevel = false;
+    enemiesDestroyed = 0; enemySpawnTimer = 0.0f;
+    grayDestroyed = 0; redDestroyed = 0; greenDestroyed = 0; score = 0;
     cascoActive = false; cascoTimer = 0.0f;
     relojActive = false; relojTimer = 0.0f;
     palaActive = false; palaTimer = 0.0f; palaConvertedTiles.clear();
     maxPower = false; maxPowerTimer = 0.0f; bulletSpeed = BULLET_SPEED_NORMAL;
-
     ResetGrayTankKeyFrameAnimation();
-
     InitEnemySystem();
-    InitItems();
+    InitItems(); // Esto también resetea firstKillItemsSpawned = false
 }
 
-// Genera una bala enemiga en la direccion actual del enemigo
 void EnemyShoot(int index)
 {
     if (index < 0 || index >= (int)enemies.size()) return;
     if (enemies[index].state != ENEMY_ALIVE) return;
-
-    // Buscar slot libre para la bala
     for (int i = 0; i < (int)enemyBullets.size(); i++)
         if (!enemyBullets[i].active)
         {
@@ -2826,29 +2735,19 @@ void EnemyShoot(int index)
         }
 }
 
-// Actualiza todas las balas enemigas activas
 void UpdateEnemyBullets()
 {
     for (int i = 0; i < (int)enemyBullets.size(); i++)
     {
         if (!enemyBullets[i].active) continue;
-
         enemyBullets[i].pos += enemyBullets[i].dir * enemyBulletSpeed * deltaTime;
 
-        // Colision con el jugador
         if (playerState == PLAYER_ALIVE)
         {
-            float dx = enemyBullets[i].pos.x - playerPos.x;
-            float dz = enemyBullets[i].pos.z - playerPos.z;
-            if (sqrt(dx * dx + dz * dz) <= playerHitRadius)
-            {
-                enemyBullets[i].active = false;
-                TriggerPlayerExplosion();
-                continue;
-            }
+            float dx = enemyBullets[i].pos.x - playerPos.x, dz = enemyBullets[i].pos.z - playerPos.z;
+            if (sqrt(dx * dx + dz * dz) <= playerHitRadius) { enemyBullets[i].active = false; TriggerPlayerExplosion(); continue; }
         }
 
-        // Colision con tiles del mapa
         int rows = (int)mapa.size(), cols = (int)mapa[0].size();
         float offsetX = (cols * TILE) / 2.0f, offsetZ = (rows * TILE) / 2.0f;
         int x = (int)floor((enemyBullets[i].pos.x + offsetX) / TILE);
@@ -2856,33 +2755,30 @@ void UpdateEnemyBullets()
         if (x < 0 || x >= cols || z < 0 || z >= rows) { enemyBullets[i].active = false; continue; }
 
         char tile = mapa[z][x];
-        if (tile == '.' || tile == 'H' || tile == 'W') continue;                                   // Sin colision
-        if (tile == 'B') { mapa[z][x] = '.'; enemyBullets[i].active = false; continue; }           // Destruye ladrillo
+        if (tile == '.' || tile == 'H' || tile == 'W') continue;
+        if (tile == 'B') { mapa[z][x] = '.'; enemyBullets[i].active = false; continue; }
         if (tile == 'A')
         {
             adoquinHP[z][x]++;
             if (adoquinHP[z][x] >= 2) { mapa[z][x] = '.'; adoquinHP[z][x] = 0; }
-            enemyBullets[i].active = false;
-            continue;
+            enemyBullets[i].active = false; continue;
         }
-        if (tile == 'G') { TriggerEagleExplosion(); enemyBullets[i].active = false; continue; }    // Destruye el aguila
-        if (tile == 'M') { enemyBullets[i].active = false; continue; }                             // Metal detiene la bala
-        if (tile == 'C' || tile == 'R') continue;                                                  // Caja/barril no detienen balas enemigas
+        if (tile == 'G') { TriggerEagleExplosion(); enemyBullets[i].active = false; continue; }
+        if (tile == 'M') { enemyBullets[i].active = false; continue; }
+        if (tile == 'C' || tile == 'R') continue;
     }
 }
 
 // ============================================================
-// MOVIMIENTO DEL JUGADOR Y CAMARA LIBRE
+// MOVIMIENTO DEL JUGADOR
 // ============================================================
 void DoMovement()
 {
     if (playerState == PLAYER_ALIVE)
     {
-        // Rotacion del tanque con flechas izquierda/derecha
         if (keys[GLFW_KEY_LEFT])  playerRotY += playerTurnSpeed * deltaTime;
         if (keys[GLFW_KEY_RIGHT]) playerRotY -= playerTurnSpeed * deltaTime;
 
-        // Movimiento adelante/atras con flechas
         glm::vec3 fwd = GetTankForward();
         glm::vec3 newPos = playerPos;
         if (keys[GLFW_KEY_UP])   newPos += fwd * playerMoveSpeed * deltaTime;
@@ -2891,7 +2787,6 @@ void DoMovement()
         if (!IsBlockedPosition(newPos)) playerPos = newPos;
     }
 
-    // Movimiento de camara libre con ESDF
     if (cameraMode == CAMERA_FREE)
     {
         if (keys[GLFW_KEY_E]) camera.ProcessKeyboard(FORWARD, deltaTime);
@@ -2902,11 +2797,10 @@ void DoMovement()
 }
 
 // ============================================================
-// ANIMACION (popups, explosiones, spawn)
+// ANIMACION
 // ============================================================
 void Animation()
 {
-    // Actualizar timers de popups de puntuacion
     for (int i = 0; i < (int)scorePopups.size(); i++)
     {
         if (!scorePopups[i].active) continue;
@@ -2922,78 +2816,64 @@ void Animation()
         }
     }
 
-    // Explosion del aguila -> derrota al terminar la animacion
     if (eagleExploding)
     {
         eagleExplosionTimer += deltaTime;
         if (eagleExplosionTimer >= explosionFrameTime)
         {
-            eagleExplosionTimer = 0.0f;
-            eagleExplosionFrame++;
+            eagleExplosionTimer = 0.0f; eagleExplosionFrame++;
             if (eagleExplosionFrame > 4) { gameScreen = SCREEN_LOSE; return; }
         }
     }
 
-    // Animacion de aparicion del jugador
     if (playerState == PLAYER_SPAWNING)
     {
         playerAnimTimer += deltaTime;
         if (playerAnimTimer >= spawnFrameTime)
         {
-            playerAnimTimer = 0.0f;
-            spawnFrame++;
+            playerAnimTimer = 0.0f; spawnFrame++;
             if (spawnFrame > 1) { spawnFrame = 0; playerState = PLAYER_ALIVE; }
         }
     }
-    // Animacion de explosion del jugador
     else if (playerState == PLAYER_EXPLODING)
     {
         playerAnimTimer += deltaTime;
         if (playerAnimTimer >= explosionFrameTime)
         {
-            playerAnimTimer = 0.0f;
-            explosionFrame++;
+            playerAnimTimer = 0.0f; explosionFrame++;
             if (explosionFrame > 4)
             {
                 explosionFrame = 0;
                 if (playerLives <= 0) { gameScreen = SCREEN_LOSE; return; }
-                playerState = PLAYER_OFF; // Espera a que el jugador presione espacio
+                playerState = PLAYER_OFF;
             }
         }
     }
 
-    // Animacion especial por keyframes del tanque gris
     UpdateGrayTankKeyFrameAnimation();
 }
 
 // ============================================================
-// PODERES ESPECIALES
+// PODERES
 // ============================================================
-
-// Activa el poder maximo: bala rapida, doble disparo y rompe metal
 void ActivateMaxPower()
 {
-    maxPower = true;
-    maxPowerTimer = MAX_POWER_DURATION;
+    maxPower = true; maxPowerTimer = MAX_POWER_DURATION;
     bulletSpeed = BULLET_SPEED_MAX_POWER;
-    std::cout << "[PODER] Tanque al maximo por 30s: bala rapida, doble disparo y rompe metal.\n";
+    std::cout << "[PODER] Maximo por 30s.\n";
 }
 
-// Destruye instantaneamente a todos los enemigos activos (efecto de granada)
 void DestroyEnemiesWithGrenade()
 {
     for (int i = 0; i < (int)enemies.size(); i++)
     {
         if (enemies[i].state != ENEMY_ALIVE && enemies[i].state != ENEMY_SPAWNING) continue;
-
         int points = EnemyPoints(enemies[i].type);
         score += points;
         AddScorePopup(enemies[i].pos, points);
-
         if (enemies[i].type == ENEMY_GRAY)  grayDestroyed++;
         else if (enemies[i].type == ENEMY_RED)   redDestroyed++;
         else if (enemies[i].type == ENEMY_GREEN) greenDestroyed++;
-
         enemiesDestroyed++;
         enemies[i].state = ENEMY_EXPLODING;
         enemies[i].timer = 0.0f;
@@ -3001,12 +2881,10 @@ void DestroyEnemiesWithGrenade()
     }
 }
 
-// Busca una posicion libre aleatoria en el mapa para generar un item
 glm::vec3 GetRandomFreeItemPosition()
 {
     int rows = (int)mapa.size(), cols = (int)mapa[0].size();
     float offsetX = (cols * TILE) / 2.0f, offsetZ = (rows * TILE) / 2.0f;
-
     for (int tries = 0; tries < 300; tries++)
     {
         int x = 1 + rand() % (cols - 2);
@@ -3018,42 +2896,29 @@ glm::vec3 GetRandomFreeItemPosition()
             return glm::vec3(worldX, 1.4f, worldZ);
         }
     }
-    // Respaldo: cerca del jugador
     return playerPos + glm::vec3(2.0f, 1.4f, 0.0f);
 }
 
-// Genera los 6 items al activar el codigo Konami y activa el poder maximo
+// ============================================================
+// MODIFICADO: SpawnKonamiItems ahora solo activa MaxPower
+// (los items ya aparecen todos al primer kill)
+// ============================================================
 void SpawnKonamiItems()
 {
-    for (int t = 0; t < 6; t++)
-    {
-        Item it;
-        it.type = (ItemType)t;
-        it.worldPos = GetRandomFreeItemPosition();
-        it.active = true;
-        it.bobTimer = 0.0f;
-        items.push_back(it);
-    }
     ActivateMaxPower();
-    std::cout << "[KONAMI] Codigo correcto: 6 items generados y poder maximo por 30s.\n";
+    std::cout << "[KONAMI] Codigo correcto: poder maximo activado.\n";
 }
 
-// Procesa la entrada del codigo Konami en tiempo real durante el juego
 void ProcessKonamiCode(int key)
 {
     if (key == KONAMI_SEQUENCE[konamiIndex])
     {
         konamiIndex++;
         std::cout << "[KONAMI] Progreso: " << konamiIndex << "/10\n";
-        if (konamiIndex >= 10)
-        {
-            konamiIndex = 0;
-            SpawnKonamiItems();
-        }
+        if (konamiIndex >= 10) { konamiIndex = 0; SpawnKonamiItems(); }
     }
     else
     {
-        // Si falla pero la tecla es el inicio de la secuencia, reiniciar desde 1
         konamiIndex = (key == KONAMI_SEQUENCE[0]) ? 1 : 0;
         if (konamiIndex == 1) std::cout << "[KONAMI] Progreso: 1/10\n";
     }
@@ -3064,107 +2929,69 @@ void ProcessKonamiCode(int key)
 // ============================================================
 void KeyCallback(GLFWwindow* window, int key, int scancode, int action, int mode)
 {
-    // ESC: salir del juego o volver al menu
     if (GLFW_KEY_ESCAPE == key && action == GLFW_PRESS)
     {
         if (gameScreen == SCREEN_PLAYING)
         {
             gameScreen = SCREEN_LOSE;
-            bulletState = BULLET_OFF;
-            bullet2State = BULLET_OFF;
+            bulletState = BULLET_OFF; bullet2State = BULLET_OFF;
             for (int i = 0; i < (int)enemyBullets.size(); i++) enemyBullets[i].active = false;
         }
-        else
-        {
-            glfwSetWindowShouldClose(window, GL_TRUE);
-        }
+        else glfwSetWindowShouldClose(window, GL_TRUE);
         return;
     }
 
-    // Registrar estado de teclas para movimiento continuo
     if (key >= 0 && key < 1024)
     {
-        if (action == GLFW_PRESS)   keys[key] = true;
+        if (action == GLFW_PRESS)        keys[key] = true;
         else if (action == GLFW_RELEASE) keys[key] = false;
     }
 
-    // Codigo secreto (solo desde la pantalla de inicio)
-    if (action == GLFW_PRESS && gameScreen == SCREEN_START)
-        ProcessSecretCode(key);
+    if (action == GLFW_PRESS && gameScreen == SCREEN_START) ProcessSecretCode(key);
 
-    // ESPACIO: iniciar juego desde menu
     if (key == GLFW_KEY_SPACE && action == GLFW_PRESS && gameScreen == SCREEN_START)
     {
-        StartGameFromMenu();
-        return;
+        StartGameFromMenu(); return;
     }
 
-    // ESPACIO: reiniciar desde victoria o derrota
     if (key == GLFW_KEY_SPACE && action == GLFW_PRESS &&
         (gameScreen == SCREEN_WIN || gameScreen == SCREEN_LOSE))
     {
-        ResetGame();
-        StartGameFromMenu();
-        return;
+        ResetGame(); StartGameFromMenu(); return;
     }
 
-    // R: regresar al menu desde pantalla secreta
     if (key == GLFW_KEY_R && action == GLFW_PRESS && gameScreen == SCREEN_SECRET)
     {
-        secretBuffer.clear();
-        gameScreen = SCREEN_START;
-        return;
+        secretBuffer.clear(); gameScreen = SCREEN_START; return;
     }
 
-    // Procesar Konami durante el juego
-    if (action == GLFW_PRESS && gameScreen == SCREEN_PLAYING)
-        ProcessKonamiCode(key);
+    if (action == GLFW_PRESS && gameScreen == SCREEN_PLAYING) ProcessKonamiCode(key);
 
-    // ESPACIO: re-spawnear jugador despues de morir (si quedan vidas)
     if (key == GLFW_KEY_SPACE && action == GLFW_PRESS &&
         gameScreen == SCREEN_PLAYING && playerState == PLAYER_OFF)
     {
-        playerState = PLAYER_SPAWNING;
-        playerAnimTimer = 0.0f;
-        spawnFrame = 0;
-        explosionFrame = 0;
-        playerRotY = 180.0f;
-        bulletState = BULLET_OFF;
-        bullet2State = BULLET_OFF;
+        playerState = PLAYER_SPAWNING; playerAnimTimer = 0.0f;
+        spawnFrame = 0; explosionFrame = 0; playerRotY = 180.0f;
+        bulletState = BULLET_OFF; bullet2State = BULLET_OFF;
         InitPlayerFromMap();
     }
 
-    // A: disparar
-    if (key == GLFW_KEY_A && action == GLFW_PRESS && gameScreen == SCREEN_PLAYING)
-        ShootBullet();
+    if (key == GLFW_KEY_A && action == GLFW_PRESS && gameScreen == SCREEN_PLAYING) ShootBullet();
 
-    // P: pausar/reanudar el sol
     if (key == GLFW_KEY_P && action == GLFW_PRESS) sunPaused = !sunPaused;
-
-    // Num+/Num-: velocidad del sol
-    if (key == GLFW_KEY_KP_ADD && action == GLFW_PRESS) sunSpeed = glm::min(sunSpeed + 0.02f, 1.0f);
+    if (key == GLFW_KEY_KP_ADD && action == GLFW_PRESS)      sunSpeed = glm::min(sunSpeed + 0.02f, 1.0f);
     if (key == GLFW_KEY_KP_SUBTRACT && action == GLFW_PRESS) sunSpeed = glm::max(sunSpeed - 0.02f, 0.0f);
-
-    // C: alternar modo de camara
     if (key == GLFW_KEY_C && action == GLFW_PRESS) ToggleCameraMode();
-
-    // K: reproducir animacion especial por keyframes del tanque gris
-    if (key == GLFW_KEY_K && action == GLFW_PRESS && gameScreen == SCREEN_PLAYING)
-        PlayGrayTankKeyFrameAnimation();
-
-    // M: mostrar menu de controles en consola
+    if (key == GLFW_KEY_K && action == GLFW_PRESS && gameScreen == SCREEN_PLAYING) PlayGrayTankKeyFrameAnimation();
     if (key == GLFW_KEY_M && action == GLFW_PRESS) PrintCameraMenu();
 }
 
 void MouseCallback(GLFWwindow* window, double xPos, double yPos)
 {
-    if (cameraMode != CAMERA_FREE) return; // Solo en camara libre
-
+    if (cameraMode != CAMERA_FREE) return;
     if (firstMouse) { lastX = (GLfloat)xPos; lastY = (GLfloat)yPos; firstMouse = false; }
-    GLfloat xo = (GLfloat)xPos - lastX;
-    GLfloat yo = lastY - (GLfloat)yPos;
-    lastX = (GLfloat)xPos;
-    lastY = (GLfloat)yPos;
+    GLfloat xo = (GLfloat)xPos - lastX, yo = lastY - (GLfloat)yPos;
+    lastX = (GLfloat)xPos; lastY = (GLfloat)yPos;
     camera.ProcessMouseMovement(xo, yo);
 }
 
@@ -3184,66 +3011,51 @@ void PrintCameraMenu()
     std::cout << "SPACE -> Iniciar / Respawnear\n";
     std::cout << "P -> Pausar sol  |  Num+/- -> Velocidad sol\n";
     std::cout << "Modo actual: ";
-    if (cameraMode == CAMERA_FREE)         std::cout << "CAMARA LIBRE\n";
-    else if (cameraMode == CAMERA_FOLLOW)       std::cout << "TERCERA PERSONA\n";
-    else                                        std::cout << "PRIMERA PERSONA\n";
+    if (cameraMode == CAMERA_FREE)        std::cout << "CAMARA LIBRE\n";
+    else if (cameraMode == CAMERA_FOLLOW)      std::cout << "TERCERA PERSONA\n";
+    else                                       std::cout << "PRIMERA PERSONA\n";
     std::cout << "==============================\n";
 }
 
-// Cicla entre los tres modos de camara: libre -> tercera persona -> primera persona
 void ToggleCameraMode()
 {
     if (cameraMode == CAMERA_FREE)
     {
-        cameraMode = CAMERA_FOLLOW;
-        std::cout << "Camara: TERCERA PERSONA\n";
+        cameraMode = CAMERA_FOLLOW;       std::cout << "Camara: TERCERA PERSONA\n";
     }
     else if (cameraMode == CAMERA_FOLLOW)
     {
-        cameraMode = CAMERA_FIRST_PERSON;
-        std::cout << "Camara: PRIMERA PERSONA\n";
+        cameraMode = CAMERA_FIRST_PERSON; std::cout << "Camara: PRIMERA PERSONA\n";
     }
     else
     {
-        cameraMode = CAMERA_FREE;
-        firstMouse = true; // Resetear para evitar salto de camara al volver
-        std::cout << "Camara: LIBRE\n";
+        cameraMode = CAMERA_FREE; firstMouse = true; std::cout << "Camara: LIBRE\n";
     }
 }
 
-// Calcula la posicion de la camara en modo tercera persona (detras del tanque)
 glm::vec3 GetFollowCameraPosition()
 {
-    return playerPos
-        - GetTankForward() * followCameraDistance
-        + glm::vec3(0.0f, followCameraHeight, 0.0f);
+    return playerPos - GetTankForward() * followCameraDistance + glm::vec3(0.0f, followCameraHeight, 0.0f);
 }
 
-// Devuelve la matriz de vista segun el modo de camara activo
 glm::mat4 GetCurrentViewMatrix()
 {
     if (cameraMode == CAMERA_FOLLOW)
         return glm::lookAt(GetFollowCameraPosition(), playerPos + glm::vec3(0, 1, 0), glm::vec3(0, 1, 0));
-
     if (cameraMode == CAMERA_FIRST_PERSON)
     {
         glm::vec3 forward = GetTankForward();
-        glm::vec3 camPos = playerPos + glm::vec3(0.0f, firstPersonHeight, 0.0f)
-            + forward * firstPersonForwardOffset;
+        glm::vec3 camPos = playerPos + glm::vec3(0.0f, firstPersonHeight, 0.0f) + forward * firstPersonForwardOffset;
         glm::vec3 target = camPos + forward * 5.0f;
         return glm::lookAt(camPos, target, glm::vec3(0, 1, 0));
     }
-
-    return camera.GetViewMatrix(); // CAMERA_FREE
+    return camera.GetViewMatrix();
 }
 
-// Devuelve la posicion de la camara activa (para calcular iluminacion especular)
 glm::vec3 GetCurrentCameraPosition()
 {
-    if (cameraMode == CAMERA_FOLLOW)
-        return GetFollowCameraPosition();
+    if (cameraMode == CAMERA_FOLLOW) return GetFollowCameraPosition();
     if (cameraMode == CAMERA_FIRST_PERSON)
-        return playerPos + glm::vec3(0.0f, firstPersonHeight, 0.0f)
-        + GetTankForward() * firstPersonForwardOffset;
+        return playerPos + glm::vec3(0.0f, firstPersonHeight, 0.0f) + GetTankForward() * firstPersonForwardOffset;
     return camera.GetPosition();
 }
